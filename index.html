@@ -793,9 +793,17 @@
         <button class="btn btn-primary" onclick="loadBibleChapter()">Abrir</button>
       </div>
       <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 14px;background:var(--bg-card);border-bottom:1px solid var(--border);font-size:12px;gap:8px;flex-wrap:wrap;">
-        <span style="color:var(--text-muted);">Tradução: <strong>Almeida (Offline Cache)</strong></span>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span style="color:var(--text-muted);">Versão:</span>
+          <select id="bibleVersionSelect" onchange="loadBibleChapter()" style="width:auto;padding:4px 8px;font-size:12px;">
+            <option value="ARA">ARA (Almeida Rev. e Atualizada)</option>
+            <option value="NAA">NAA (Nova Almeida Atualizada)</option>
+            <option value="NVIPT">NVI (Nova Versão Internacional)</option>
+            <option value="ACF">ACF (Almeida Corrigida Fiel)</option>
+          </select>
+        </div>
         <div style="display:flex;gap:8px;">
-          <a id="extBibleCom" href="#" target="_blank" rel="noopener" style="color:var(--accent);font-weight:600;text-decoration:none;">ARA/NAA (Bible.com) ↗</a>
+          <a id="extBibleCom" href="#" target="_blank" rel="noopener" style="color:var(--accent);font-weight:600;text-decoration:none;">Bible.com ↗</a>
         </div>
       </div>
       <div class="bible-drawer-body" id="bibleContent">
@@ -1588,17 +1596,22 @@ APLICAÇÃO E CONCLUSÃO
       }
     }
 
+    function cleanVerseHtml(str) {
+      return String(str || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+    }
+
     async function loadBibleChapter(vStart, vEnd) {
       const bookId = Number(document.getElementById('bibleBookSelect').value);
       const ch = Number(document.getElementById('bibleChapterSelect').value);
+      const version = (document.getElementById('bibleVersionSelect')?.value) || 'ARA';
       const book = BIBLE_BOOKS.find(b => b.id === bookId) || BIBLE_BOOKS[0];
       const container = document.getElementById('bibleContent');
       const badge = document.getElementById('bibleCacheBadge');
 
-      document.getElementById('bibleFooterRef').textContent = `${book.name} ${ch}`;
+      document.getElementById('bibleFooterRef').textContent = `${book.name} ${ch} (${version})`;
       document.getElementById('extBibleCom').href = `https://www.bible.com/pt/bible/1608/${book.yv}.${ch}.ARA`;
 
-      const cacheKey = `expositio_bible_${book.id}_${ch}`;
+      const cacheKey = `expositio_bible_${version}_${book.id}_${ch}`;
       const cached = localStorage.getItem(cacheKey);
       if (cached) {
         badge.textContent = '• Offline';
@@ -1607,20 +1620,60 @@ APLICAÇÃO E CONCLUSÃO
       }
 
       badge.textContent = '• Carregando...';
-      container.innerHTML = `<p style="font-family:sans-serif;font-size:14px;color:var(--text-muted);">Carregando ${book.name} ${ch}...</p>`;
+      container.innerHTML = `<p style="font-family:sans-serif;font-size:14px;color:var(--text-muted);">Carregando ${book.name} ${ch} (${version})...</p>`;
 
+      let verses = null;
+
+      // Fonte 1: Bolls.life API (suporta ARA, NAA, NVIPT, ACF com CORS)
       try {
-        const url = `https://bible-api.com/${encodeURIComponent(book.api + ' ' + ch)}?translation=almeida`;
-        const res = await fetch(url);
-        if (!res.ok) throw new Error('Falha ao buscar capítulo.');
-        const data = await res.json();
-        if (!data.verses || !data.verses.length) throw new Error('Capítulo indisponível.');
-        try { localStorage.setItem(cacheKey, JSON.stringify(data.verses)); } catch (_) {}
+        const res1 = await fetch(`https://bolls.life/get-text/${version}/${book.id}/${ch}/`);
+        if (res1.ok) {
+          const data1 = await res1.json();
+          if (Array.isArray(data1) && data1.length) {
+            verses = data1.map(v => ({ verse: v.verse, text: cleanVerseHtml(v.text) }));
+          }
+        }
+      } catch (_) {}
+
+      // Fonte 2 (Fallback): HelloAO Free Bible API (Português)
+      if (!verses) {
+        try {
+          const res2 = await fetch(`https://bible.helloao.org/api/por_blj/${book.yv}/${ch}.json`);
+          if (res2.ok) {
+            const data2 = await res2.json();
+            const content = data2?.chapter?.content || [];
+            const parsed = [];
+            content.forEach(item => {
+              if (item.type === 'verse') {
+                const txt = (item.content || []).map(c => typeof c === 'string' ? c : (c.text || '')).join(' ');
+                parsed.push({ verse: item.number, text: cleanVerseHtml(txt) });
+              }
+            });
+            if (parsed.length) verses = parsed;
+          }
+        } catch (_) {}
+      }
+
+      // Fonte 3 (Fallback): bible-api.com (Almeida)
+      if (!verses) {
+        try {
+          const res3 = await fetch(`https://bible-api.com/${encodeURIComponent(book.api + ' ' + ch)}?translation=almeida`);
+          if (res3.ok) {
+            const data3 = await res3.json();
+            if (data3.verses && data3.verses.length) {
+              verses = data3.verses.map(v => ({ verse: v.verse, text: cleanVerseHtml(v.text) }));
+            }
+          }
+        } catch (_) {}
+      }
+
+      if (verses && verses.length) {
+        try { localStorage.setItem(cacheKey, JSON.stringify(verses)); } catch (_) {}
         badge.textContent = '• Salvo offline';
-        renderBibleVerses(data.verses, book.name, ch, vStart, vEnd);
-      } catch (err) {
+        renderBibleVerses(verses, book.name, ch, vStart, vEnd);
+      } else {
         badge.textContent = '';
-        container.innerHTML = `<p style="font-family:sans-serif;font-size:14px;color:var(--timer-danger);">Não foi possível carregar ${book.name} ${ch} agora (${err.message}). Verifique a internet ou use o link <strong>ARA/NAA (Bible.com) ↗</strong> acima.</p>`;
+        container.innerHTML = `<p style="font-family:sans-serif;font-size:14px;color:var(--timer-danger);">Não foi possível carregar ${book.name} ${ch} agora. Verifique a ligação à internet ou utilize o atalho <strong>Bible.com ↗</strong> acima.</p>`;
       }
     }
 
