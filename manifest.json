@@ -1,0 +1,18 @@
+{
+  "name": "Expositio — Leitor de Púlpito",
+  "short_name": "Expositio",
+  "description": "Aplicativo para exposição bíblica, cronômetro de púlpito e acervo canônico de sermões.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F8F5EE",
+  "theme_color": "#F8F5EE",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
