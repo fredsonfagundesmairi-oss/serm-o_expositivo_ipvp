@@ -16,56 +16,85 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <!-- Google Identity Services para Google Drive -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <!-- Microsoft MSAL.js para OneDrive -->
+  <script src="https://alcdn.msauth.net/browser/2.38.3/js/msal-browser.min.js" async defer></script>
 
   <style>
     :root {
       --bg: #F8F5EE;
       --bg-card: #EFEAE0;
       --bg-sidebar: #F2EDE2;
-      --text: #22201E;
-      --text-muted: #6A635A;
-      --border: #DFD7C8;
+      --text: #1A1918;
+      --text-muted: #5F5850;
+      --border: #DCD4C5;
       --accent: #2C3E50;
       --accent-soft: #E5EBF0;
-      --bible-bg: #EAF0F5;
-      --bible-border: #3B5B78;
-      --quote-bg: #F4ECDD;
-      --quote-border: #B68A4A;
-      --timer-ok: #2E7D4F;
-      --timer-warn: #C88A1E;
-      --timer-danger: #C0392B;
-      --font-size: 20px;
-      --line-height: 1.65;
+
+      /* Cores de formatação fiel ao modelo Word do Pastor */
+      --fmt-major-bg: #EFEFEF;
+      --fmt-major-text: #111111;
+      --fmt-point-bg: #D9D9D9;
+      --fmt-point-text: #111111;
+      --fmt-point-border: #222222;
+      --fmt-sub-bg: #EEEDE1;
+      --fmt-sub-text: #111111;
+      --fmt-hi-bg: #F2F2F2;
+      --fmt-hi-text: #111111;
+      --fmt-bible-bg: #F3EFE4;
+      --fmt-bible-text: #111111;
+      --fmt-support-bg: #D9D9D9;
+      --fmt-support-border: #333333;
+      --fmt-support-text: #111111;
+      --bible-link: #1F4E78;
+
+      /* Cores do Cronômetro */
+      --timer-green: #2E7D4F;
+      --timer-orange: #E67E22;
+      --timer-red: #C0392B;
+
+      --font-size: 18px;
+      --line-height: 1.55;
+      --page-w: 760px;
+      --page-gap: 48px;
+      --page-idx: 0;
     }
 
     [data-theme="light"] {
       --bg: #FFFFFF;
       --bg-card: #F5F6F8;
       --bg-sidebar: #F8F9FA;
-      --text: #1A1A1A;
-      --text-muted: #5F6368;
+      --text: #111111;
+      --text-muted: #555555;
       --border: #E0E3E7;
       --accent: #1E3A5F;
       --accent-soft: #E8F0FE;
-      --bible-bg: #EDF3FA;
-      --bible-border: #2B5C8F;
-      --quote-bg: #FDF6E7;
-      --quote-border: #C48B28;
     }
 
     [data-theme="dark"] {
-      --bg: #0D0E10;
-      --bg-card: #17191D;
-      --bg-sidebar: #121417;
+      --bg: #0E1012;
+      --bg-card: #181B1F;
+      --bg-sidebar: #131619;
       --text: #EAE6DF;
       --text-muted: #9A958C;
-      --border: #2A2D33;
+      --border: #2A2E35;
       --accent: #7FA6C9;
       --accent-soft: #1F2A36;
-      --bible-bg: #15202B;
-      --bible-border: #5D8BB5;
-      --quote-bg: #221D15;
-      --quote-border: #C99A52;
+
+      --fmt-major-bg: #22262C;
+      --fmt-major-text: #F2EFE9;
+      --fmt-point-bg: #2C313A;
+      --fmt-point-text: #FFFFFF;
+      --fmt-point-border: #6E7681;
+      --fmt-sub-bg: #25241D;
+      --fmt-sub-text: #F0ECE1;
+      --fmt-hi-bg: #1E2228;
+      --fmt-hi-text: #E6E3DC;
+      --fmt-bible-bg: #232018;
+      --fmt-bible-text: #F2ECE0;
+      --fmt-support-bg: #262930;
+      --fmt-support-border: #606773;
+      --fmt-support-text: #EAE6DF;
+      --bible-link: #8AB4E8;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -85,8 +114,8 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      padding: 10px 16px;
+      gap: 8px;
+      padding: 8px 14px;
       background: var(--bg-sidebar);
       border-bottom: 1px solid var(--border);
       flex-shrink: 0;
@@ -96,53 +125,64 @@
     .brand-btn {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
       background: none;
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 6px 12px;
+      padding: 5px 10px;
       color: var(--text);
       cursor: pointer;
       font-weight: 700;
-      font-size: 14px;
+      font-size: 13px;
     }
     .brand-btn:hover { background: var(--bg-card); }
-    .brand-sub { font-size: 11px; font-weight: 500; color: var(--text-muted); display: block; text-align: left; }
+    .brand-sub { font-size: 10.5px; font-weight: 500; color: var(--text-muted); display: block; text-align: left; }
 
     /* TIMER */
     .timer-box {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
       background: var(--bg);
-      border: 1.5px solid var(--border);
+      border: 2px solid var(--border);
       border-radius: 12px;
-      padding: 6px 12px;
+      padding: 5px 10px;
       transition: border-color 0.3s, background 0.3s;
     }
-    .timer-box.warn { border-color: var(--timer-warn); }
-    .timer-box.danger { border-color: var(--timer-danger); animation: pulseBorder 1.8s infinite; }
+    .timer-box.warn {
+      border-color: var(--timer-orange);
+      background: rgba(230, 126, 34, 0.08);
+    }
+    .timer-box.warn .timer-display { color: var(--timer-orange); }
+    .timer-box.danger {
+      border-color: var(--timer-red);
+      background: rgba(192, 57, 43, 0.1);
+      animation: pulseBorder 1.6s infinite;
+    }
+    .timer-box.danger .timer-display { color: var(--timer-red); }
+
     @keyframes pulseBorder {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(192,57,43,0.35); }
+      0%, 100% { box-shadow: 0 0 0 0 rgba(192,57,43,0.4); }
       50% { box-shadow: 0 0 0 6px rgba(192,57,43,0); }
     }
 
     .timer-display {
       font-variant-numeric: tabular-nums;
-      font-size: 20px;
+      font-size: 19px;
       font-weight: 800;
       letter-spacing: 0.5px;
-      min-width: 84px;
+      min-width: 82px;
       text-align: center;
+      transition: color 0.3s;
     }
     .timer-target {
-      font-size: 12px;
+      font-size: 11px;
       color: var(--text-muted);
       cursor: pointer;
       border-bottom: 1px dashed var(--text-muted);
     }
     .timer-bar-wrap {
-      width: 60px;
+      width: 58px;
       height: 6px;
       background: var(--border);
       border-radius: 4px;
@@ -151,7 +191,7 @@
     .timer-bar {
       height: 100%;
       width: 0%;
-      background: var(--timer-ok);
+      background: var(--timer-green);
       transition: width 0.5s, background 0.3s;
     }
 
@@ -160,13 +200,13 @@
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 6px 10px;
-      font-size: 13px;
+      padding: 6px 9px;
+      font-size: 12.5px;
       font-weight: 600;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
-      gap: 5px;
+      gap: 4px;
     }
     .btn:hover { filter: brightness(0.95); }
     .btn-primary {
@@ -179,12 +219,88 @@
       border-color: var(--accent);
       color: var(--accent);
     }
+    .btn-timer-go {
+      background: var(--timer-green);
+      color: #FFFFFF;
+      border-color: var(--timer-green);
+      transition: background 0.3s, border-color 0.3s;
+    }
+    .btn-timer-danger {
+      background: var(--timer-red) !important;
+      color: #FFFFFF !important;
+      border-color: var(--timer-red) !important;
+      animation: pulseBtn 1.2s infinite;
+    }
+    @keyframes pulseBtn {
+      0%, 100% { filter: brightness(1); }
+      50% { filter: brightness(1.22); }
+    }
 
     .controls {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
       flex-wrap: wrap;
+    }
+
+    /* BARRA FIXA DO TEMA, FRASE DE LIGAÇÃO E PONTOS */
+    .anchor-bar {
+      background: var(--bg-card);
+      border-bottom: 1px solid var(--border);
+      padding: 6px 14px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 11.5px;
+      line-height: 1.35;
+    }
+    .anchor-top-row {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 6px 14px;
+    }
+    .anchor-label {
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      font-weight: 800;
+      color: var(--accent);
+      margin-right: 4px;
+    }
+    .anchor-theme {
+      font-weight: 700;
+      color: var(--text);
+      text-transform: uppercase;
+    }
+    .anchor-link-phrase {
+      color: var(--text-muted);
+      font-style: italic;
+    }
+    .anchor-points {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 1px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .anchor-point-chip {
+      white-space: nowrap;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 2px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .anchor-point-chip:hover, .anchor-point-chip.active {
+      background: var(--accent);
+      color: #FFF;
+      border-color: var(--accent);
     }
 
     /* MAIN LAYOUT */
@@ -195,17 +311,17 @@
       position: relative;
     }
 
-    /* SIDEBAR OUTLINE (Landscape Tablet / Desktop) */
+    /* SIDEBAR OUTLINE */
     aside.outline-sidebar {
-      width: 270px;
+      width: 245px;
       background: var(--bg-sidebar);
       border-right: 1px solid var(--border);
-      padding: 16px;
+      padding: 14px;
       overflow-y: auto;
       flex-shrink: 0;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 5px;
     }
     .outline-title {
       font-size: 11px;
@@ -219,12 +335,12 @@
       text-align: left;
       background: none;
       border: none;
-      padding: 8px 10px;
-      border-radius: 8px;
+      padding: 6px 8px;
+      border-radius: 6px;
       color: var(--text);
-      font-size: 14px;
+      font-size: 12.5px;
       cursor: pointer;
-      line-height: 1.35;
+      line-height: 1.3;
       border-left: 3px solid transparent;
     }
     .outline-item:hover { background: var(--bg-card); }
@@ -234,122 +350,194 @@
       font-weight: 700;
     }
     .outline-item.sub {
-      padding-left: 20px;
-      font-size: 13px;
+      padding-left: 18px;
+      font-size: 12px;
       color: var(--text-muted);
     }
 
-    /* HORIZONTAL PILLS (Portrait Tablet & Mobile) */
-    .pills-bar {
-      display: none;
-      overflow-x: auto;
-      gap: 8px;
-      padding: 8px 14px;
-      background: var(--bg-sidebar);
-      border-bottom: 1px solid var(--border);
-      flex-shrink: 0;
-      -webkit-overflow-scrolling: touch;
-    }
-    .pill {
-      white-space: nowrap;
-      padding: 6px 12px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      background: var(--bg);
-      color: var(--text);
-      font-size: 13px;
-      cursor: pointer;
-    }
-    .pill.active {
-      background: var(--accent);
-      color: #FFF;
-      border-color: var(--accent);
-      font-weight: 600;
-    }
-
-    /* READER AREA */
+    /* READER AREA (MODO PÁGINAS HORIZONTAL POR PADRÃO + MODO ROLAGEM OPCIONAL) */
     main.reader {
       flex: 1;
+      position: relative;
+      overflow: hidden;
+      background: var(--bg);
+      user-select: text;
+    }
+
+    /* Modo Páginas (Horizontal tipo Word / Livro) */
+    main.reader.mode-paged {
+      overflow: hidden;
+      padding: 18px 46px;
+    }
+    main.reader.mode-paged .reader-viewport {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      position: relative;
+    }
+    main.reader.mode-paged .reader-inner {
+      height: 100%;
+      column-width: var(--page-w);
+      column-gap: var(--page-gap);
+      column-fill: auto;
+      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+      transform: translateX(calc(var(--page-idx) * -1 * (var(--page-w) + var(--page-gap))));
+      max-width: none;
+      margin: 0;
+    }
+
+    /* Modo Rolagem Vertical (opcional) */
+    main.reader.mode-scroll {
       overflow-y: auto;
-      padding: 28px 36px 90px;
+      padding: 24px 36px 90px;
       scroll-behavior: smooth;
     }
-    .reader-inner {
-      max-width: 820px;
+    main.reader.mode-scroll .reader-viewport {
+      width: 100%;
+      height: auto;
+    }
+    main.reader.mode-scroll .reader-inner {
+      max-width: 860px;
       margin: 0 auto;
+      height: auto;
+      column-width: auto;
+      transform: none !important;
+    }
+
+    /* Zonas laterais de toque leve para virar página */
+    .page-tap-zone {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 44px;
+      z-index: 20;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      opacity: 0.28;
+      font-size: 26px;
+      font-weight: 700;
+      user-select: none;
+      transition: opacity 0.2s, background 0.2s;
+    }
+    .page-tap-zone:hover {
+      opacity: 0.85;
+      background: rgba(128,128,128,0.08);
+    }
+    .page-tap-left { left: 0; }
+    .page-tap-right { right: 0; }
+    main.reader.mode-scroll .page-tap-zone { display: none; }
+
+    /* TIPOGRAFIA FIEL AO MODELO WORD DO PASTOR (TIMES NEW ROMAN) */
+    .reader-inner {
+      font-family: "Times New Roman", Times, Georgia, serif;
       font-size: var(--font-size);
       line-height: var(--line-height);
+      color: var(--text);
     }
+
     .sermon-meta {
-      font-size: 13px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 11.5px;
       color: var(--text-muted);
       margin-bottom: 6px;
       text-transform: uppercase;
       letter-spacing: 0.6px;
       font-weight: 600;
     }
-    .sermon-h1 {
-      font-size: 1.55em;
-      font-weight: 800;
-      line-height: 1.25;
-      margin-bottom: 20px;
-      color: var(--text);
-    }
-    .block-h2 {
-      font-size: 1.2em;
-      font-weight: 800;
-      margin-top: 32px;
-      margin-bottom: 12px;
-      padding-bottom: 6px;
-      border-bottom: 2px solid var(--border);
-      color: var(--accent);
-      scroll-margin-top: 20px;
-    }
-    .block-h3 {
-      font-size: 1.05em;
-      font-weight: 700;
-      margin-top: 20px;
-      margin-bottom: 8px;
-      color: var(--text);
-      scroll-margin-top: 20px;
-    }
-    .block-p {
-      margin-bottom: 14px;
-    }
-    .block-bible {
-      background: var(--bible-bg);
-      border-left: 5px solid var(--bible-border);
-      padding: 14px 18px;
-      border-radius: 0 10px 10px 0;
-      margin: 18px 0;
-      font-family: Georgia, "Times New Roman", serif;
-    }
-    .block-bible-tag {
-      display: inline-block;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      font-size: 0.68em;
+
+    /* INTRODUÇÃO, ELUCIDAÇÃO, TEMA, CONCLUSÃO FINAL (16pt = 1.33em, Bold, Fundo cinza bem claro) */
+    .block-major {
+      font-size: 1.33em;
       font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.8px;
-      color: var(--bible-border);
-      margin-bottom: 6px;
+      background: var(--fmt-major-bg);
+      color: var(--fmt-major-text);
+      padding: 5px 10px;
+      margin-top: 16px;
+      margin-bottom: 10px;
+      line-height: 1.3;
+      break-after: avoid;
+      page-break-after: avoid;
     }
-    .block-quote {
-      background: var(--quote-bg);
-      border-left: 5px solid var(--quote-border);
-      padding: 14px 18px;
-      border-radius: 0 10px 10px 0;
-      margin: 18px 0;
+
+    /* 1. PONTOS (14pt = 1.17em, Bold, Centralizado, Fundo cinza médio, linha inferior) */
+    .block-point {
+      font-size: 1.17em;
+      font-weight: 700;
+      text-transform: uppercase;
+      text-align: center;
+      background: var(--fmt-point-bg);
+      color: var(--fmt-point-text);
+      border-bottom: 1.5px solid var(--fmt-point-border);
+      padding: 5px 12px;
+      margin-top: 18px;
+      margin-bottom: 10px;
+      line-height: 1.3;
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+
+    /* SUBPONTOS / APLICAÇÕES (12pt = 1em, Bold, Uppercase, Fundo bege claro) */
+    .block-subpoint {
+      font-size: 1em;
+      font-weight: 700;
+      text-transform: uppercase;
+      background: var(--fmt-sub-bg);
+      color: var(--fmt-sub-text);
+      padding: 4px 10px 4px min(1cm, 4%);
+      margin-top: 12px;
+      margin-bottom: 8px;
+      text-align: left;
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+
+    /* DESTAQUES: TRANSIÇÕES, FRASES DE IMPACTO (12pt = 1em, Negrito Itálico, Fundo cinza suave) */
+    .block-highlight {
+      font-size: 1em;
+      font-weight: 700;
       font-style: italic;
+      background: var(--fmt-hi-bg);
+      color: var(--fmt-hi-text);
+      padding: 4px 10px 4px min(1cm, 4%);
+      margin: 8px 0;
+      text-align: justify;
     }
-    .block-quote::before {
-      content: "“";
-      font-size: 1.6em;
-      line-height: 0;
-      vertical-align: -0.25em;
-      margin-right: 6px;
-      color: var(--quote-border);
-      font-family: Georgia, serif;
+
+    /* TEXTO BÍBLICO EXPOSTO (12pt = 1em, Recuo esquerdo 4cm, Fundo bege suave, Justificado) */
+    .block-bible-main {
+      font-size: 1em;
+      font-weight: 400;
+      background: var(--fmt-bible-bg);
+      color: var(--fmt-bible-text);
+      margin: 10px 0 10px min(4cm, 16%);
+      padding: 6px 10px;
+      text-align: justify;
+      break-inside: avoid;
+    }
+
+    /* CITAÇÃO OU TEXTOS BÍBLICOS DE APOIO (12pt = 1em, Recuo direito 2cm, Fundo cinza com borda fina, Justificado) */
+    .block-support {
+      font-size: 1em;
+      font-weight: 400;
+      background: var(--fmt-support-bg);
+      color: var(--fmt-support-text);
+      border: 1px solid var(--fmt-support-border);
+      margin: 10px min(2cm, 8%) 10px min(1.5cm, 6%);
+      padding: 7px 14px;
+      text-align: justify;
+      break-inside: avoid;
+    }
+
+    /* PARÁGRAFOS (12pt = 1em, Justificado, Recuo primeira linha) */
+    .block-p {
+      font-size: 1em;
+      text-align: justify;
+      text-indent: min(1.25cm, 5%);
+      margin-bottom: 10px;
     }
 
     /* FOOTER PROGRESS */
@@ -357,7 +545,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 8px 16px;
+      padding: 7px 14px;
       background: var(--bg-sidebar);
       border-top: 1px solid var(--border);
       font-size: 12px;
@@ -366,7 +554,7 @@
     }
     .progress-track {
       flex: 1;
-      max-width: 260px;
+      max-width: 240px;
       height: 5px;
       background: var(--border);
       border-radius: 4px;
@@ -377,10 +565,10 @@
       height: 100%;
       width: 0%;
       background: var(--accent);
-      transition: width 0.2s;
+      transition: width 0.25s;
     }
 
-    /* MODAL (LIBRARY / IMPORT / DRIVE) */
+    /* MODAL (LIBRARY / IMPORT / DRIVE / ONEDRIVE) */
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -396,8 +584,8 @@
       background: var(--bg);
       color: var(--text);
       width: 100%;
-      max-width: 780px;
-      max-height: 88dvh;
+      max-width: 820px;
+      max-height: 90dvh;
       border-radius: 16px;
       border: 1px solid var(--border);
       display: flex;
@@ -409,20 +597,20 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 14px 18px;
+      padding: 12px 16px;
       border-bottom: 1px solid var(--border);
       background: var(--bg-sidebar);
     }
     .tabs {
       display: flex;
       gap: 6px;
-      padding: 10px 18px;
+      padding: 10px 16px;
       border-bottom: 1px solid var(--border);
       background: var(--bg-sidebar);
       flex-wrap: wrap;
     }
     .modal-body {
-      padding: 18px;
+      padding: 16px;
       overflow-y: auto;
       flex: 1;
     }
@@ -431,26 +619,26 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 10px;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
     }
     input, select, textarea {
       width: 100%;
-      padding: 9px 11px;
+      padding: 8px 10px;
       border-radius: 8px;
       border: 1px solid var(--border);
       background: var(--bg-card);
       color: var(--text);
-      font-size: 14px;
+      font-size: 13.5px;
       font-family: inherit;
     }
-    label { font-size: 12px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px; }
+    label { font-size: 11.5px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 3px; }
 
     .sermon-card {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding: 12px 14px;
+      padding: 10px 12px;
       background: var(--bg-card);
       border: 1px solid var(--border);
       border-radius: 10px;
@@ -468,17 +656,6 @@
       color: var(--accent);
     }
 
-    /* PULPIT MODE (hide extra chrome) */
-    body.pulpit-mode aside.outline-sidebar { width: 220px; }
-    body.pulpit-mode footer { display: none; }
-
-    @media (max-width: 900px) {
-      aside.outline-sidebar { display: none; }
-      .pills-bar { display: flex; }
-      main.reader { padding: 18px 18px 80px; }
-      .form-row { grid-template-columns: 1fr; }
-    }
-  
     /* BIBLE DRAWER */
     .bible-drawer-backdrop {
       position: fixed;
@@ -520,19 +697,19 @@
       flex: 1;
       overflow-y: auto;
       padding: 18px 20px 60px;
-      font-family: Georgia, "Times New Roman", serif;
-      font-size: calc(var(--font-size) * 0.92);
-      line-height: 1.7;
+      font-family: "Times New Roman", Times, Georgia, serif;
+      font-size: calc(var(--font-size) * 0.96);
+      line-height: 1.65;
     }
     .bible-verse {
       margin-bottom: 8px;
       padding: 3px 6px;
       border-radius: 6px;
-      transition: background 0.2s;
+      text-align: justify;
     }
     .bible-verse.highlight {
-      background: var(--quote-bg);
-      border-left: 3px solid var(--quote-border);
+      background: var(--fmt-sub-bg);
+      border-left: 3px solid var(--accent);
     }
     .bible-vnum {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -543,16 +720,12 @@
       margin-right: 4px;
     }
     .bible-ref-link {
-      color: var(--bible-border);
+      color: var(--bible-link);
       font-weight: 700;
       text-decoration: underline;
       text-decoration-style: dotted;
-      text-underline-offset: 3px;
+      text-underline-offset: 2px;
       cursor: pointer;
-    }
-    .bible-ref-link:hover {
-      background: var(--bible-bg);
-      border-radius: 4px;
     }
     .bible-drawer-footer {
       padding: 8px 14px;
@@ -566,6 +739,16 @@
       color: var(--text-muted);
     }
 
+    /* PULPIT MODE */
+    body.pulpit-mode aside.outline-sidebar { display: none; }
+
+    @media (max-width: 900px) {
+      aside.outline-sidebar { display: none; }
+      main.reader.mode-paged { padding: 12px 30px; }
+      main.reader.mode-scroll { padding: 16px 16px 80px; }
+      .page-tap-zone { width: 28px; font-size: 20px; }
+      .form-row { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body>
@@ -575,7 +758,7 @@
       <span>📖</span>
       <span>
         EXPOSITIO
-        <span class="brand-sub" id="headerBookSub">Acervo & Importar</span>
+        <span class="brand-sub" id="headerBookSub">Acervo & Nuvem</span>
       </span>
     </button>
 
@@ -587,13 +770,14 @@
           <span class="timer-target" id="timerTargetLabel" onclick="changeTargetMinutes()" title="Clique para alterar o tempo alvo">/ 40 min</span>
         </div>
       </div>
-      <button class="btn btn-primary" id="btnStartPause" onclick="toggleTimer()">▶ Iniciar</button>
+      <button class="btn btn-timer-go" id="btnStartPause" onclick="toggleTimer()">▶ Iniciar</button>
       <button class="btn" onclick="resetTimer()" title="Zerar cronômetro">↺</button>
     </div>
 
     <div class="controls">
       <button class="btn" onclick="openBibleDrawer()" title="Abrir Bíblia Interativa">✝ Bíblia</button>
       <button class="btn" onclick="openEditorForCurrent()" title="Editar este sermão">✏️ Editar</button>
+      <button class="btn btn-active" id="btnViewMode" onclick="toggleViewMode()" title="Alternar entre Páginas Horizontais e Rolagem">📖 Páginas</button>
       <button class="btn" onclick="adjustFont(-2)" title="Diminuir fonte">A-</button>
       <button class="btn" onclick="adjustFont(2)" title="Aumentar fonte">A+</button>
       <button class="btn" id="btnWakeLock" onclick="toggleWakeLock()" title="Manter tela sempre acesa">🔒 Tela</button>
@@ -602,35 +786,47 @@
     </div>
   </header>
 
-  <div class="pills-bar" id="pillsBar"></div>
+  <!-- BARRA FIXA SUPERIOR: TEMA, FRASE DE LIGAÇÃO E PONTOS -->
+  <div class="anchor-bar" id="sermonAnchorBar">
+    <div class="anchor-top-row">
+      <div><span class="anchor-label">Tema:</span><span class="anchor-theme" id="anchorTheme">—</span></div>
+      <div id="anchorLinkWrap" style="display:none;"><span class="anchor-label">Ligação:</span><span class="anchor-link-phrase" id="anchorLinkPhrase"></span></div>
+    </div>
+    <div class="anchor-points" id="anchorPoints"></div>
+  </div>
 
   <div class="workspace">
     <aside class="outline-sidebar" id="outlineSidebar"></aside>
 
-    <main class="reader" id="readerScroll" onscroll="updateScrollProgress()">
-      <div class="reader-inner" id="readerContent"></div>
+    <main class="reader mode-paged" id="readerScroll" onscroll="updateScrollProgress()">
+      <div class="page-tap-zone page-tap-left" onclick="turnPage(-1)" title="Página Anterior">‹</div>
+      <div class="page-tap-zone page-tap-right" onclick="turnPage(1)" title="Próxima Página">›</div>
+      <div class="reader-viewport" id="readerViewport">
+        <div class="reader-inner" id="readerContent"></div>
+      </div>
     </main>
   </div>
 
   <footer>
-    <span id="footerStatus">Pronto para exposição</span>
+    <span id="footerStatus">Página 1 de 1</span>
     <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
     <div style="display:flex;gap:6px;">
-      <button class="btn" onclick="jumpSection(-1)">‹ Anterior</button>
-      <button class="btn" onclick="jumpSection(1)">Próximo ›</button>
+      <button class="btn" id="btnPrevNav" onclick="navStep(-1)">‹ Anterior</button>
+      <button class="btn" id="btnNextNav" onclick="navStep(1)">Próxima ›</button>
     </div>
   </footer>
 
-  <!-- MODAL ACERVO / IMPORTAR / DRIVE -->
+  <!-- MODAL ACERVO / IMPORTAR / DRIVE / ONEDRIVE -->
   <div class="modal-backdrop" id="modalBackdrop" onclick="if(event.target===this) closeModal()">
     <div class="modal">
       <div class="modal-header">
-        <strong>📖 EXPOSITIO — Biblioteca & Importação</strong>
+        <strong>📖 EXPOSITIO — Biblioteca & Nuvem</strong>
         <button class="btn" onclick="closeModal()">✕ Fechar</button>
       </div>
       <div class="tabs">
         <button class="btn btn-active" id="tabBtn-catalog" onclick="switchTab('catalog')">📚 Acervo Canônico</button>
         <button class="btn" id="tabBtn-import" onclick="switchTab('import')">⬆️ Importar DOCX / PDF</button>
+        <button class="btn" id="tabBtn-onedrive" onclick="switchTab('onedrive')">☁️ OneDrive</button>
         <button class="btn" id="tabBtn-drive" onclick="switchTab('drive')">☁️ Google Drive</button>
         <button class="btn" id="tabBtn-backup" onclick="switchTab('backup')">💾 Backup</button>
       </div>
@@ -639,7 +835,7 @@
         <!-- TAB 1: CATALOGO -->
         <div id="tab-catalog">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
-            <span style="font-size:12px;color:var(--text-muted);">Clique em um sermão para abrir ou use ✏️ para editar.</span>
+            <span style="font-size:12px;color:var(--text-muted);">Clique para abrir ou use ✏️ para editar.</span>
             <button class="btn btn-primary" onclick="openEditorNew()">➕ Novo Sermão</button>
           </div>
           <div class="form-row">
@@ -655,21 +851,26 @@
 
         <!-- TAB 2: IMPORTAR -->
         <div id="tab-import" style="display:none;">
-          <div style="margin-bottom:14px;padding:14px;border:2px dashed var(--border);border-radius:12px;text-align:center;">
-            <p style="margin-bottom:8px;font-weight:600;">Selecione um arquivo .DOCX, .PDF ou .TXT do seu aparelho</p>
+          <div style="margin-bottom:12px;padding:12px;border:2px dashed var(--border);border-radius:12px;text-align:center;">
+            <p style="margin-bottom:6px;font-weight:600;font-size:13px;">Selecione um arquivo .DOCX, .PDF ou .TXT do seu aparelho</p>
             <input type="file" id="fileInput" accept=".docx,.pdf,.txt" onchange="handleFileUpload(event)" style="max-width:340px;" />
-            <p id="importStatus" style="font-size:12px;color:var(--text-muted);margin-top:8px;"></p>
+            <p id="importStatus" style="font-size:12px;color:var(--text-muted);margin-top:6px;"></p>
           </div>
 
           <div class="form-row">
             <div>
-              <label>Título da Exposição</label>
-              <input type="text" id="impTitle" placeholder="Ex.: O Anúncio do Salvador" />
+              <label>Tema / Título Principal</label>
+              <input type="text" id="impTitle" placeholder="Ex.: O Senhor Cumpre Suas Promessas" />
             </div>
             <div>
-              <label>Série / Tema (opcional)</label>
+              <label>Série (opcional)</label>
               <input type="text" id="impSeries" placeholder="Ex.: Exposição em Lucas" />
             </div>
+          </div>
+
+          <div style="margin-bottom:10px;">
+            <label>Frase de Ligação / Transição (fica fixa no topo junto aos pontos)</label>
+            <input type="text" id="impLinkPhrase" placeholder="Ex.: Neste texto, vemos duas certezas que sustentam a nossa fé:" />
           </div>
 
           <div class="form-row">
@@ -683,35 +884,55 @@
             </div>
           </div>
 
-          <div style="margin-bottom:12px;">
-            <label>Prévia / Texto Extraído (você pode ajustar antes de salvar)</label>
-            <textarea id="impText" rows="8" placeholder="Cole aqui o texto do sermão ou carregue um arquivo DOCX/PDF acima..."></textarea>
+          <div style="margin-bottom:10px;">
+            <label>Conteúdo Extraído (revisável)</label>
+            <textarea id="impText" rows="7" placeholder="Cole aqui ou carregue um arquivo DOCX/PDF acima..."></textarea>
           </div>
 
           <button class="btn btn-primary" onclick="saveImportedSermon()">💾 Salvar no Acervo e Abrir</button>
         </div>
 
-        <!-- TAB 3: GOOGLE DRIVE -->
-        <div id="tab-drive" style="display:none;">
-          <p style="font-size:13px;color:var(--text-muted);margin-bottom:12px;">
-            Conecte sua conta do Google Drive para listar e importar seus arquivos <strong>.docx</strong> e <strong>.pdf</strong> direto da nuvem.
+        <!-- TAB 3: ONEDRIVE (MICROSOFT) -->
+        <div id="tab-onedrive" style="display:none;">
+          <p style="font-size:12.5px;color:var(--text-muted);margin-bottom:10px;">
+            Conecte sua conta <strong>Microsoft OneDrive</strong> para pesquisar e importar seus sermões (<code>.docx</code> e <code>.pdf</code>) direto da nuvem.
           </p>
-          <div style="margin-bottom:12px;">
+          <div style="margin-bottom:10px;">
+            <label>Microsoft Application (Client) ID (Azure / Entra)</label>
+            <input type="text" id="oneDriveClientId" placeholder="Cole aqui o ID do aplicativo (ex.: 12345678-abcd-...)" />
+          </div>
+          <div class="form-row" style="margin-bottom:10px;">
+            <input type="text" id="oneDriveSearch" placeholder="Pesquisar pasta ou nome do arquivo (ex.: Lucas)..." />
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-primary" onclick="connectOneDrive()">☁️ Conectar OneDrive</button>
+              <button class="btn" onclick="searchOneDriveFiles()">🔍 Buscar</button>
+            </div>
+          </div>
+          <div id="oneDriveStatus" style="font-size:12.5px;color:var(--text-muted);margin-bottom:10px;"></div>
+          <div id="oneDriveFilesList"></div>
+        </div>
+
+        <!-- TAB 4: GOOGLE DRIVE -->
+        <div id="tab-drive" style="display:none;">
+          <p style="font-size:12.5px;color:var(--text-muted);margin-bottom:10px;">
+            Conecte sua conta do <strong>Google Drive</strong> para listar e importar seus arquivos <code>.docx</code> e <code>.pdf</code>.
+          </p>
+          <div style="margin-bottom:10px;">
             <label>Google OAuth Client ID</label>
             <input type="text" id="driveClientId" placeholder="Cole aqui seu ...apps.googleusercontent.com" />
           </div>
-          <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
+          <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
             <button class="btn btn-primary" onclick="connectGoogleDrive()">☁️ Conectar Google Drive</button>
             <button class="btn" onclick="listDriveFiles()">🔄 Atualizar Arquivos</button>
           </div>
-          <div id="driveStatus" style="font-size:13px;color:var(--text-muted);margin-bottom:10px;"></div>
+          <div id="driveStatus" style="font-size:12.5px;color:var(--text-muted);margin-bottom:10px;"></div>
           <div id="driveFilesList"></div>
         </div>
 
-        <!-- TAB 4: BACKUP -->
+        <!-- TAB 5: BACKUP -->
         <div id="tab-backup" style="display:none;">
           <p style="font-size:13px;color:var(--text-muted);margin-bottom:14px;">
-            Seus sermões ficam salvos localmente neste navegador. Use os botões abaixo para exportar ou restaurar todo o seu acervo entre o computador, tablet e celular.
+            Exporte ou restaure todo o seu acervo entre computador, tablet e celular.
           </p>
           <div style="display:flex;gap:10px;flex-wrap:wrap;">
             <button class="btn btn-primary" onclick="exportBackup()">⬇️ Baixar Backup (.json)</button>
@@ -726,10 +947,9 @@
     </div>
   </div>
 
-
   <!-- MODAL EDITOR DE SERMÃO -->
   <div class="modal-backdrop" id="editorBackdrop" onclick="if(event.target===this) closeEditor()">
-    <div class="modal" style="max-width:860px;max-height:92dvh;">
+    <div class="modal" style="max-width:880px;max-height:92dvh;">
       <div class="modal-header">
         <strong id="editorModalTitle">✏️ Editar Exposição</strong>
         <div style="display:flex;gap:8px;">
@@ -741,13 +961,17 @@
         <input type="hidden" id="editId" />
         <div class="form-row">
           <div>
-            <label>Título da Exposição</label>
+            <label>Tema / Título Principal (fica fixo no topo)</label>
             <input type="text" id="editTitle" placeholder="Título do sermão..." />
           </div>
           <div>
-            <label>Série / Tema (opcional)</label>
+            <label>Série (opcional)</label>
             <input type="text" id="editSeries" placeholder="Ex.: Exposição em Lucas" />
           </div>
+        </div>
+        <div style="margin-bottom:10px;">
+          <label>Frase de Ligação / Transição (fica fixa no topo junto aos pontos)</label>
+          <input type="text" id="editLinkPhrase" placeholder="Ex.: Neste texto, Deus nos mostra duas razões para confiar..." />
         </div>
         <div class="form-row">
           <div>
@@ -761,24 +985,24 @@
         </div>
 
         <div style="margin-bottom:8px;">
-          <label>Atalhos rápidos de formatação (insere no cursor):</label>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">
-            <button type="button" class="btn" onclick="insertEditorSnippet('\nI. TÍTULO DO PONTO\n')">+ Ponto (I.)</button>
-            <button type="button" class="btn" onclick="insertEditorSnippet('\nA. Subponto\n')">+ Subponto (A.)</button>
-            <button type="button" class="btn" onclick="insertEditorSnippet('\nLucas 1:26 — &quot;Texto bíblico aqui...&quot;\n')">+ Texto Bíblico</button>
-            <button type="button" class="btn" onclick="insertEditorSnippet('\n&quot;Citação aqui...&quot; — Autor\n')">+ Citação</button>
-            <button type="button" class="btn" onclick="insertEditorSnippet('\nAPLICAÇÃO E CONCLUSÃO\n')">+ Aplicação</button>
+          <label>Atalhos de formatação (modelo Word — insere no cursor):</label>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:4px;">
+            <button type="button" class="btn" onclick="insertEditorSnippet('\nINTRODUÇÃO\n')">+ Seção (16pt)</button>
+            <button type="button" class="btn" onclick="insertEditorSnippet('\n1. TÍTULO DO PONTO\n')">+ Ponto (14pt)</button>
+            <button type="button" class="btn" onclick="insertEditorSnippet('\nA. SUBPONTO OU APLICAÇÃO\n')">+ Subponto (12pt)</button>
+            <button type="button" class="btn" onclick="insertEditorSnippet('\n[DESTAQUE] Frase de transição ou impacto aqui...\n')">+ Destaque</button>
+            <button type="button" class="btn" onclick="insertEditorSnippet('\n[EXPOSTO] (Lc 1:26) Texto bíblico exposto aqui...\n')">+ Texto Exposto (4cm)</button>
+            <button type="button" class="btn" onclick="insertEditorSnippet('\n[APOIO] &quot;Citação ou texto de apoio aqui...&quot; — Autor\n')">+ Citação/Apoio (2cm)</button>
           </div>
         </div>
 
         <div>
           <label>Conteúdo da Exposição</label>
-          <textarea id="editText" rows="15" style="line-height:1.55;font-size:15px;" placeholder="Escreva ou edite o esboço do sermão aqui..."></textarea>
+          <textarea id="editText" rows="14" style="line-height:1.55;font-size:14.5px;font-family:'Times New Roman',serif;" placeholder="Escreva ou edite o esboço do sermão aqui..."></textarea>
         </div>
       </div>
     </div>
   </div>
-
 
   <!-- PAINEL BÍBLIA INTERATIVA -->
   <div class="bible-drawer-backdrop" id="bibleBackdrop" onclick="if(event.target===this) closeBibleDrawer()">
@@ -802,12 +1026,10 @@
             <option value="ACF">ACF (Almeida Corrigida Fiel)</option>
           </select>
         </div>
-        <div style="display:flex;gap:8px;">
-          <a id="extBibleCom" href="#" target="_blank" rel="noopener" style="color:var(--accent);font-weight:600;text-decoration:none;">Bible.com ↗</a>
-        </div>
+        <a id="extBibleCom" href="#" target="_blank" rel="noopener" style="color:var(--accent);font-weight:600;text-decoration:none;">Bible.com ↗</a>
       </div>
       <div class="bible-drawer-body" id="bibleContent">
-        <p style="color:var(--text-muted);font-family:sans-serif;font-size:14px;">Selecione um livro e capítulo acima ou clique em qualquer referência bíblica no seu esboço.</p>
+        <p style="color:var(--text-muted);font-family:sans-serif;font-size:14px;">Selecione um livro e capítulo acima ou clique em qualquer referência bíblica no esboço.</p>
       </div>
       <div class="bible-drawer-footer">
         <button class="btn" onclick="stepBibleChapter(-1)">‹ Cap. Anterior</button>
@@ -890,46 +1112,52 @@
 
     const SAMPLE_SERMON = {
       id: "sample-lucas-1",
-      title: "O ANÚNCIO DO SALVADOR À VIRGEM MARIA",
+      title: "O SENHOR CUMPRE SUAS PROMESSAS",
       series: "Lucas • O Evangelho da Graça",
+      linkPhrase: "Neste anúncio a Maria, vemos três razões inabaláveis para confiar na fidelidade de Deus:",
       bookId: 42,
       ref: "1:26-38",
       rawText: `INTRODUÇÃO
-Lucas 1:26-27 — "No sexto mês, foi o anjo Gabriel enviado da parte de Deus para uma cidade da Galileia, chamada Nazaré, a uma virgem desposada com certo homem da casa de Davi, cujo nome era José; a virgem chamava-se Maria."
-Deus não espera os palácios de Roma ou Jerusalém para inaugurar a redenção; Ele entra na história pela porta da humildade.
+Deus não espera os palácios de Roma ou Jerusalém para inaugurar a redenção; Ele entra na história pela porta da humildade, cumprindo cada promessa feita desde o Éden.
+[DESTAQUE] Neste anúncio a Maria, vemos três razões inabaláveis para confiar na fidelidade de Deus.
 
-I. A VISITA INESPERADA (v. 26-29)
-A. O Cenário da Humildade
-Nazaré era uma vila insignificante, mas o propósito eterno de Deus alcança os lugares esquecidos pelos homens.
-B. A Saudação da Graça
-Maria não é fonte de graça, mas alvo da graça soberana de Deus ("agraciada").
+1. ELE PROVÊ UM SALVADOR PELA SUA GRAÇA (vv. 26–33)
+A. A ESCOLHA DA VIRGEM DESPOSADA E A VERDADE SOBRE MARIA (vv. 26–30)
+[EXPOSTO] (Lc 1:26-27) No sexto mês, foi o anjo Gabriel enviado, da parte de Deus, para uma cidade da Galileia, chamada Nazaré, a uma virgem desposada com certo homem da casa de Davi, cujo nome era José; a virgem chamava-se Maria.
+Nazaré era uma vila insignificante, mas o propósito eterno de Deus alcança os lugares esquecidos pelos homens. Maria não é fonte de graça, mas alvo da graça soberana de Deus.
+[APOIO] "A graça de Deus não encontra o homem digno, ela o torna digno." — Agostinho de Hipona
+B. A IDENTIDADE E O TRONO DO MESSIAS (vv. 31–33)
+[EXPOSTO] (Lc 1:32) Este será grande e será chamado Filho do Altíssimo; Deus, o Senhor, lhe dará o trono de Davi, seu pai.
+O reino de Cristo não é temporário nem político; é eterno, justo e inabalável.
 
-II. A MENSAGEM DO ANJO: GRAÇA E REALEZA (v. 30-33)
-A. O Medo Superado pela Graça (v. 30)
-O favor imerecido de Deus dissipa todo temor humano diante da santidade divina.
-"A graça de Deus não encontra o homem digno, ela o torna digno." — Agostinho de Hipona
-B. A Identidade e o Trono do Messias (v. 31-33)
-Lucas 1:32 — "Este será grande e será chamado Filho do Altíssimo; Deus, o Senhor, lhe dará o trono de Davi, seu pai."
-O reino de Cristo não é temporário nem político; é eterno e inabalável.
+2. ELE OPERA PELO SEU PODER SOBRENATURAL (vv. 34–37)
+A. A OBRA EXCLUSIVA DO ESPÍRITO SANTO (v. 35)
+[EXPOSTO] (Lc 1:35) Descerá sobre ti o Espírito Santo, e o poder do Altíssimo te envolverá com a sua sombra; por isso, também o ente santo que há de nascer será chamado Filho de Deus.
+A encarnação não é fruto do esforço humano, mas milagre exclusivo da soberania divina.
+[DESTAQUE] Porque para Deus não haverá impossíveis em todas as suas promessas (Lc 1:37).
 
-III. A RESPOSTA DE MARIA (v. 34-38)
-A. A Dúvida Sincera e a Obra do Espírito (v. 34-35)
-A encarnação é milagre exclusivo da soberania divina, não esforço humano.
-B. A Submissão da Fé (v. 38)
-"Aqui está a serva do Senhor; que se cumpra em mim conforme a tua palavra."
+3. ELE CHAMA SEU POVO À SUBMISSÃO DA FÉ (v. 38)
+A. A RESPOSTA DE OBEDIÊNCIA CONFIANTE
+[EXPOSTO] (Lc 1:38) Então, disse Maria: Aqui está a serva do Senhor; que se cumpra em mim conforme a tua palavra.
+A verdadeira fé não exige compreender todos os detalhes antes de obedecer; ela descansa no caráter de quem prometeu.
 
-APLICAÇÃO E CONCLUSÃO
-1. Descanse na soberania da graça que nos alcança onde estamos.
-2. Responda à Palavra de Deus com obediência confiante, mesmo quando o caminho exige renúncia.`
+CONCLUSÃO FINAL
+Confie no Deus que cumpre suas promessas. Olhe para Cristo, o Salvador prometido, e responda hoje à Sua Palavra com humildade e obediência.`
     };
 
     // ====== ESTADO ======
     let sermons = JSON.parse(localStorage.getItem('expositio_sermons') || 'null') || [SAMPLE_SERMON];
     let currentSermonId = localStorage.getItem('expositio_current') || sermons[0].id;
     let currentTheme = localStorage.getItem('expositio_theme') || 'sepia';
-    let fontSize = parseInt(localStorage.getItem('expositio_font') || '20', 10);
+    let fontSize = parseInt(localStorage.getItem('expositio_font') || '18', 10);
+    let viewMode = localStorage.getItem('expositio_viewmode') || 'paged'; // 'paged' | 'scroll'
     let sectionsList = [];
     let activeSectionIdx = 0;
+
+    // Paginação Horizontal
+    let currentPage = 0;
+    let totalPages = 1;
+    const PAGE_GAP = 48;
 
     // Timer
     let timerSeconds = 0;
@@ -939,8 +1167,10 @@ APLICAÇÃO E CONCLUSÃO
     // Wake Lock
     let wakeLock = null;
 
-    // Drive
+    // Google Drive & OneDrive
     let driveAccessToken = null;
+    let oneDriveToken = null;
+    let msalInstance = null;
 
     // ====== INICIALIZAÇÃO ======
     function init() {
@@ -954,44 +1184,57 @@ APLICAÇÃO E CONCLUSÃO
       BIBLE_BOOKS.forEach(b => {
         const label = `${String(b.id).padStart(2,'0')} - ${b.name} (${b.test})`;
         const opt1 = document.createElement('option');
-        opt1.value = b.id; opt1.textContent = label;
-        sel.appendChild(opt1);
+        opt1.value = b.id; opt1.textContent = label; sel.appendChild(opt1);
         const opt2 = document.createElement('option');
-        opt2.value = b.id; opt2.textContent = label;
-        editSel.appendChild(opt2);
+        opt2.value = b.id; opt2.textContent = label; editSel.appendChild(opt2);
         const opt3 = document.createElement('option');
-        opt3.value = b.id; opt3.textContent = `${String(b.id).padStart(2,'0')} - ${b.name}`;
-        bibleSel.appendChild(opt3);
+        opt3.value = b.id; opt3.textContent = `${String(b.id).padStart(2,'0')} - ${b.name}`; bibleSel.appendChild(opt3);
       });
       onBibleBookChange();
 
-      const savedClient = localStorage.getItem('expositio_drive_client');
-      if (savedClient) document.getElementById('driveClientId').value = savedClient;
+      const savedDrive = localStorage.getItem('expositio_drive_client');
+      if (savedDrive) document.getElementById('driveClientId').value = savedDrive;
+
+      const savedOD = localStorage.getItem('expositio_onedrive_client');
+      if (savedOD) document.getElementById('oneDriveClientId').value = savedOD;
 
       if (window.pdfjsLib) {
         pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
       }
 
+      applyViewMode(viewMode);
+      setupSwipeAndKeyboard();
+      window.addEventListener('resize', () => {
+        if (viewMode === 'paged') recalcPages(true);
+      });
+
       loadSermon(currentSermonId);
       renderCatalog();
     }
 
-    // ====== PARSER INTELIGENTE ======
+    // ====== PARSER INTELIGENTE (MODELO WORD DO PASTOR) ======
     function parseSermonText(raw) {
       const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
       const blocks = [];
       const bibleRefRegex = /\b(Gênesis|Êxodo|Levítico|Números|Deuteronômio|Josué|Juízes|Rute|1\s?Samuel|2\s?Samuel|1\s?Reis|2\s?Reis|1\s?Crônicas|2\s?Crônicas|Esdras|Neemias|Ester|Jó|Salmos?|Provérbios|Eclesiastes|Cantares|Isaías|Jeremias|Lamentações|Ezequiel|Daniel|Oséias|Joel|Amós|Obadias|Jonas|Miquéias|Naum|Habacuque|Sofonias|Ageu|Zacarias|Malaquias|Mateus|Marcos|Lucas|João|Atos|Romanos|1\s?Coríntios|2\s?Coríntios|Gálatas|Efésios|Filipenses|Colossenses|1\s?Tessalonicenses|2\s?Tessalonicenses|1\s?Timóteo|2\s?Timóteo|Tito|Filemom|Hebreus|Tiago|1\s?Pedro|2\s?Pedro|1\s?João|2\s?João|3\s?João|Judas|Apocalipse|Gn|Êx|Lv|Nm|Dt|Js|Jz|Rt|Sl|Pv|Is|Jr|Ez|Dn|Mt|Mc|Lc|Jo|At|Rm|1Co|2Co|Gl|Ef|Fp|Cl|Hb|Tg|Ap)\s+\d+[:\.]\d+/i;
 
       lines.forEach((line, idx) => {
-        if (/^(I|II|III|IV|V|VI|VII|VIII|IX|X)\.\s+/.test(line) || /^(INTRODUÇÃO|CONCLUSÃO|APLICAÇÃO)/i.test(line)) {
-          blocks.push({ type: 'h2', text: line, id: 'sec-' + idx });
-        } else if (/^[A-H]\.\s+/.test(line) || /^\d+\.\s+[A-ZÁÉÍÓÚÂÊÔÃÕ]/.test(line) && line.length < 90) {
-          blocks.push({ type: 'h3', text: line, id: 'sec-' + idx });
-        } else if (bibleRefRegex.test(line) && (line.includes('"') || line.includes('“') || line.length < 420)) {
-          const match = line.match(bibleRefRegex);
-          blocks.push({ type: 'bible', ref: match ? match[0] : 'Texto Bíblico', text: line });
-        } else if ((line.startsWith('"') || line.startsWith('“') || line.startsWith('>')) && (line.includes('—') || line.includes('–') || line.endsWith('"') || line.endsWith('”'))) {
-          blocks.push({ type: 'quote', text: line.replace(/^["“>]\s*/, '').replace(/["”]$/, '') });
+        if (/^\[EXPOSTO\]/i.test(line)) {
+          blocks.push({ type: 'bible-main', text: line.replace(/^\[EXPOSTO\]\s*/i, '') });
+        } else if (/^\[APOIO\]/i.test(line)) {
+          blocks.push({ type: 'support', text: line.replace(/^\[APOIO\]\s*/i, '') });
+        } else if (/^\[DESTAQUE\]/i.test(line) || /^>\s+/.test(line) || /^(Transição|Frase de impacto|Destaque):/i.test(line)) {
+          blocks.push({ type: 'highlight', text: line.replace(/^(\[DESTAQUE\]|>)\s*/i, '') });
+        } else if (/^(INTRODUÇÃO|ELUCIDAÇÃO|TEMA|CONCLUSÃO(\s+FINAL)?|APLICAÇÃO(\s+FINAL)?|PROPOSIÇÃO)\b/i.test(line) && line.length < 110) {
+          blocks.push({ type: 'major', text: line, id: 'sec-' + idx });
+        } else if (/^(I|II|III|IV|V|VI|VII|VIII|IX|X)\.\s+/.test(line) || (/^\d+\.\s+/.test(line) && line.length < 130)) {
+          blocks.push({ type: 'point', text: line, id: 'sec-' + idx });
+        } else if (/^[A-H]\.\s+/.test(line) || (/^[a-h]\)\s+/.test(line) && line.length < 130) || (/^APLICAÇ(ÃO|ÕES)/i.test(line) && line.length < 110)) {
+          blocks.push({ type: 'subpoint', text: line, id: 'sec-' + idx });
+        } else if (/^\((Gn|Êx|Lv|Nm|Dt|Js|Jz|Rt|Sl|Pv|Is|Jr|Ez|Dn|Mt|Mc|Lc|Jo|At|Rm|1Co|2Co|Gl|Ef|Fp|Cl|Hb|Tg|Ap|[1-3]?\s?[A-ZÁÉÍÓÚ][a-zçãõéêíóú]+)\s+\d+[:\.]\d+/.test(line) || (bibleRefRegex.test(line) && line.length < 440 && !line.includes('—'))) {
+          blocks.push({ type: 'bible-main', text: line });
+        } else if ((line.startsWith('"') || line.startsWith('“')) && (line.includes('—') || line.includes('–') || line.endsWith('"') || line.endsWith('”'))) {
+          blocks.push({ type: 'support', text: line });
         } else {
           blocks.push({ type: 'p', text: line });
         }
@@ -1011,61 +1254,154 @@ APLICAÇÃO E CONCLUSÃO
       const blocks = parseSermonText(s.rawText || '');
       const reader = document.getElementById('readerContent');
       const sidebar = document.getElementById('outlineSidebar');
-      const pills = document.getElementById('pillsBar');
+      const anchorPoints = document.getElementById('anchorPoints');
+
+      // Preencher Barra Fixa Superior (Tema, Ligação e Pontos)
+      document.getElementById('anchorTheme').textContent = s.title || '—';
+      const linkWrap = document.getElementById('anchorLinkWrap');
+      if (s.linkPhrase && s.linkPhrase.trim()) {
+        document.getElementById('anchorLinkPhrase').textContent = s.linkPhrase.trim();
+        linkWrap.style.display = 'block';
+      } else {
+        linkWrap.style.display = 'none';
+      }
 
       reader.innerHTML = `
-        <div class="sermon-meta">${s.series ? s.series + ' • ' : ''}${book.name} ${s.ref || ''} (Livro ${book.id} de 66 • ${book.test})</div>
-        <h1 class="sermon-h1">${escapeHtml(s.title)}</h1>
+        <div class="sermon-meta">${s.series ? escapeHtml(s.series) + ' • ' : ''}${book.name} ${escapeHtml(s.ref || '')} (Livro ${book.id} de 66 • ${book.test})</div>
+        <div class="block-major">${escapeHtml(s.title)}</div>
       `;
 
       sidebar.innerHTML = `<div class="outline-title">Esboço da Exposição</div>`;
-      pills.innerHTML = '';
+      anchorPoints.innerHTML = '';
       sectionsList = [];
 
       blocks.forEach(b => {
-        if (b.type === 'h2') {
-          reader.innerHTML += `<h2 class="block-h2" id="${b.id}">${escapeHtml(b.text)}</h2>`;
+        if (b.type === 'major') {
+          reader.innerHTML += `<div class="block-major" id="${b.id}">${escapeHtml(b.text)}</div>`;
           sectionsList.push(b);
-          sidebar.innerHTML += `<button class="outline-item" data-target="${b.id}" onclick="scrollToSection('${b.id}')">${escapeHtml(b.text)}</button>`;
-          pills.innerHTML += `<button class="pill" data-target="${b.id}" onclick="scrollToSection('${b.id}')">${escapeHtml(b.text)}</button>`;
-        } else if (b.type === 'h3') {
-          reader.innerHTML += `<h3 class="block-h3" id="${b.id}">${escapeHtml(b.text)}</h3>`;
-          sidebar.innerHTML += `<button class="outline-item sub" data-target="${b.id}" onclick="scrollToSection('${b.id}')">${escapeHtml(b.text)}</button>`;
-        } else if (b.type === 'bible') {
-          reader.innerHTML += `<div class="block-bible"><div class="block-bible-tag" style="cursor:pointer;" onclick="openBibleByRef('${escapeHtml(b.ref)}')" title="Abrir na Bíblia Interativa">✝ Texto Bíblico • ${escapeHtml(b.ref)} ↗</div><div>${linkifyBibleRefs(b.text)}</div></div>`;
-        } else if (b.type === 'quote') {
-          reader.innerHTML += `<div class="block-quote">${linkifyBibleRefs(b.text)}</div>`;
+          sidebar.innerHTML += `<button class="outline-item" data-target="${b.id}" onclick="goToElement('${b.id}')">${escapeHtml(b.text)}</button>`;
+        } else if (b.type === 'point') {
+          reader.innerHTML += `<div class="block-point" id="${b.id}">${escapeHtml(b.text)}</div>`;
+          sectionsList.push(b);
+          sidebar.innerHTML += `<button class="outline-item" data-target="${b.id}" onclick="goToElement('${b.id}')">${escapeHtml(b.text)}</button>`;
+          anchorPoints.innerHTML += `<button class="anchor-point-chip" data-target="${b.id}" onclick="goToElement('${b.id}')">${escapeHtml(b.text)}</button>`;
+        } else if (b.type === 'subpoint') {
+          reader.innerHTML += `<div class="block-subpoint" id="${b.id}">${escapeHtml(b.text)}</div>`;
+          sidebar.innerHTML += `<button class="outline-item sub" data-target="${b.id}" onclick="goToElement('${b.id}')">${escapeHtml(b.text)}</button>`;
+        } else if (b.type === 'highlight') {
+          reader.innerHTML += `<div class="block-highlight">${linkifyBibleRefs(b.text)}</div>`;
+        } else if (b.type === 'bible-main') {
+          reader.innerHTML += `<div class="block-bible-main">${linkifyBibleRefs(b.text)}</div>`;
+        } else if (b.type === 'support') {
+          reader.innerHTML += `<div class="block-support">${linkifyBibleRefs(b.text)}</div>`;
         } else {
           reader.innerHTML += `<p class="block-p">${linkifyBibleRefs(b.text)}</p>`;
         }
       });
 
+      currentPage = 0;
       document.getElementById('readerScroll').scrollTop = 0;
-      activeSectionIdx = 0;
-      updateScrollProgress();
+      setTimeout(() => {
+        if (viewMode === 'paged') recalcPages(false);
+        else updateScrollProgress();
+      }, 60);
     }
 
-    function scrollToSection(id) {
+    // ====== PAGINAÇÃO HORIZONTAL (ESTILO WORD / LIVRO) ======
+    function applyViewMode(mode) {
+      viewMode = mode;
+      localStorage.setItem('expositio_viewmode', mode);
+      const reader = document.getElementById('readerScroll');
+      const btn = document.getElementById('btnViewMode');
+      if (mode === 'paged') {
+        reader.classList.remove('mode-scroll');
+        reader.classList.add('mode-paged');
+        btn.textContent = '📖 Páginas';
+        btn.classList.add('btn-active');
+        setTimeout(() => recalcPages(false), 50);
+      } else {
+        reader.classList.remove('mode-paged');
+        reader.classList.add('mode-scroll');
+        btn.textContent = '↕ Rolagem';
+        btn.classList.remove('btn-active');
+        updateScrollProgress();
+      }
+    }
+
+    function toggleViewMode() {
+      applyViewMode(viewMode === 'paged' ? 'scroll' : 'paged');
+    }
+
+    function recalcPages(keepRatio) {
+      if (viewMode !== 'paged') return;
+      const vp = document.getElementById('readerViewport');
+      const inner = document.getElementById('readerContent');
+      const oldRatio = totalPages > 1 ? currentPage / (totalPages - 1) : 0;
+
+      const pageW = Math.max(260, vp.clientWidth);
+      document.documentElement.style.setProperty('--page-w', pageW + 'px');
+      document.documentElement.style.setProperty('--page-idx', 0);
+
+      // Força reflow para medir scrollWidth real das colunas
+      void inner.offsetWidth;
+      const step = pageW + PAGE_GAP;
+      totalPages = Math.max(1, Math.round((inner.scrollWidth + PAGE_GAP) / step));
+
+      if (keepRatio) {
+        currentPage = Math.min(totalPages - 1, Math.max(0, Math.round(oldRatio * (totalPages - 1))));
+      } else {
+        currentPage = Math.min(totalPages - 1, Math.max(0, currentPage));
+      }
+      goToPage(currentPage);
+    }
+
+    function goToPage(idx) {
+      currentPage = Math.max(0, Math.min(totalPages - 1, idx));
+      document.documentElement.style.setProperty('--page-idx', currentPage);
+      const pct = totalPages > 1 ? Math.round(((currentPage + 1) / totalPages) * 100) : 100;
+      document.getElementById('progressFill').style.width = pct + '%';
+      document.getElementById('footerStatus').textContent = `Página ${currentPage + 1} de ${totalPages}`;
+    }
+
+    function turnPage(delta) {
+      if (viewMode !== 'paged') return;
+      goToPage(currentPage + delta);
+    }
+
+    function navStep(delta) {
+      if (viewMode === 'paged') {
+        turnPage(delta);
+      } else {
+        if (!sectionsList.length) return;
+        activeSectionIdx = Math.max(0, Math.min(sectionsList.length - 1, activeSectionIdx + delta));
+        goToElement(sectionsList[activeSectionIdx].id);
+      }
+    }
+
+    function goToElement(id) {
       const el = document.getElementById(id);
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      const idx = sectionsList.findIndex(s => s.id === id);
-      if (idx >= 0) activeSectionIdx = idx;
+      if (!el) return;
       highlightActiveNav(id);
-    }
 
-    function jumpSection(delta) {
-      if (!sectionsList.length) return;
-      activeSectionIdx = Math.max(0, Math.min(sectionsList.length - 1, activeSectionIdx + delta));
-      scrollToSection(sectionsList[activeSectionIdx].id);
+      if (viewMode === 'paged') {
+        const vp = document.getElementById('readerViewport');
+        const pageW = Math.max(260, vp.clientWidth);
+        const step = pageW + PAGE_GAP;
+        const targetPage = Math.floor(el.offsetLeft / step);
+        goToPage(targetPage);
+      } else {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
     }
 
     function highlightActiveNav(id) {
-      document.querySelectorAll('.outline-item, .pill').forEach(el => {
+      document.querySelectorAll('.outline-item, .anchor-point-chip').forEach(el => {
         el.classList.toggle('active', el.dataset.target === id);
       });
     }
 
     function updateScrollProgress() {
+      if (viewMode === 'paged') return;
       const sc = document.getElementById('readerScroll');
       const max = sc.scrollHeight - sc.clientHeight;
       const pct = max > 0 ? Math.round((sc.scrollTop / max) * 100) : 100;
@@ -1073,7 +1409,37 @@ APLICAÇÃO E CONCLUSÃO
       document.getElementById('footerStatus').textContent = `${pct}% lido`;
     }
 
-    // ====== CRONÔMETRO DE PÚLPITO ======
+    function setupSwipeAndKeyboard() {
+      const reader = document.getElementById('readerScroll');
+      let touchStartX = 0;
+      let touchStartY = 0;
+
+      reader.addEventListener('touchstart', (e) => {
+        if (viewMode !== 'paged' || e.touches.length !== 1) return;
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+      }, { passive: true });
+
+      reader.addEventListener('touchend', (e) => {
+        if (viewMode !== 'paged' || e.changedTouches.length !== 1) return;
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        const dy = e.changedTouches[0].clientY - touchStartY;
+        if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+          if (dx < 0) turnPage(1);
+          else turnPage(-1);
+        }
+      }, { passive: true });
+
+      document.addEventListener('keydown', (e) => {
+        if (viewMode !== 'paged') return;
+        const tag = (e.target.tagName || '').toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+        if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); turnPage(1); }
+        if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); turnPage(-1); }
+      });
+    }
+
+    // ====== CRONÔMETRO DE PÚLPITO (10m LARANJA | 5m BOTÃO VERMELHO) ======
     function formatTime(sec) {
       const h = String(Math.floor(sec / 3600)).padStart(2, '0');
       const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
@@ -1087,18 +1453,25 @@ APLICAÇÃO E CONCLUSÃO
       const pct = Math.min(100, (timerSeconds / totalTargetSec) * 100);
       const bar = document.getElementById('timerBar');
       const box = document.getElementById('timerBox');
+      const btn = document.getElementById('btnStartPause');
       bar.style.width = pct + '%';
 
       const remaining = totalTargetSec - timerSeconds;
       box.classList.remove('warn', 'danger');
-      if (remaining <= 300) {
-        bar.style.background = 'var(--timer-danger)';
+      btn.classList.remove('btn-timer-danger');
+
+      if (timerSeconds > 0 && remaining <= 300) {
+        // 5 minutos ou menos: ALERTA VERMELHO inclusive no botão Iniciar/Pausar
+        bar.style.background = 'var(--timer-red)';
         box.classList.add('danger');
-      } else if (remaining <= 600) {
-        bar.style.background = 'var(--timer-warn)';
+        btn.classList.add('btn-timer-danger');
+      } else if (timerSeconds > 0 && remaining <= 600) {
+        // 10 minutos ou menos: LARANJA
+        bar.style.background = 'var(--timer-orange)';
         box.classList.add('warn');
       } else {
-        bar.style.background = 'var(--timer-ok)';
+        // Normal: VERDE
+        bar.style.background = 'var(--timer-green)';
       }
     }
 
@@ -1115,6 +1488,7 @@ APLICAÇÃO E CONCLUSÃO
         }, 1000);
         btn.textContent = '⏸ Pausar';
       }
+      updateTimerUI();
     }
 
     function resetTimer() {
@@ -1153,9 +1527,10 @@ APLICAÇÃO E CONCLUSÃO
     }
 
     function adjustFont(delta) {
-      fontSize = Math.max(14, Math.min(34, fontSize + delta));
+      fontSize = Math.max(13, Math.min(32, fontSize + delta));
       localStorage.setItem('expositio_font', fontSize);
       document.documentElement.style.setProperty('--font-size', fontSize + 'px');
+      if (viewMode === 'paged') setTimeout(() => recalcPages(true), 40);
     }
 
     async function toggleWakeLock() {
@@ -1192,6 +1567,7 @@ APLICAÇÃO E CONCLUSÃO
       } else {
         document.exitFullscreen?.().catch(() => {});
       }
+      if (viewMode === 'paged') setTimeout(() => recalcPages(true), 120);
     }
 
     // ====== MODAL & CATÁLOGO CANÔNICO ======
@@ -1203,7 +1579,7 @@ APLICAÇÃO E CONCLUSÃO
       document.getElementById('modalBackdrop').classList.remove('open');
     }
     function switchTab(tab) {
-      ['catalog', 'import', 'drive', 'backup'].forEach(t => {
+      ['catalog', 'import', 'onedrive', 'drive', 'backup'].forEach(t => {
         document.getElementById('tab-' + t).style.display = t === tab ? 'block' : 'none';
         document.getElementById('tabBtn-' + t).classList.toggle('btn-active', t === tab);
       });
@@ -1239,7 +1615,7 @@ APLICAÇÃO E CONCLUSÃO
                 <span class="badge">${String(book.id).padStart(2,'0')} • ${book.name} ${escapeHtml(s.ref || '')}</span>
                 ${s.series ? `<span style="font-size:12px;color:var(--text-muted);margin-left:6px;">${escapeHtml(s.series)}</span>` : ''}
               </div>
-              <div style="font-weight:700;font-size:15px;">${escapeHtml(s.title)}</div>
+              <div style="font-weight:700;font-size:14.5px;">${escapeHtml(s.title)}</div>
             </div>
             <div style="display:flex;gap:6px;flex-shrink:0;">
               <button class="btn" onclick="event.stopPropagation(); openEditorById('${s.id}')" title="Editar">✏️</button>
@@ -1275,14 +1651,27 @@ APLICAÇÃO E CONCLUSÃO
           const tmpDiv = document.createElement('div');
           tmpDiv.innerHTML = result.value;
           const outLines = [];
+          let ptCounter = 1;
           tmpDiv.querySelectorAll('h1,h2,h3,h4,p,li,blockquote').forEach(el => {
             const t = el.innerText.trim();
             if (!t) return;
             const tag = el.tagName.toLowerCase();
-            if (tag === 'h1' || tag === 'h2') outLines.push('I. ' + t.replace(/^(I|II|III|IV|V|VI|VII|VIII|IX|X)\.\s*/i, ''));
-            else if (tag === 'h3' || tag === 'h4') outLines.push('A. ' + t.replace(/^[A-H]\.\s*/i, ''));
-            else if (tag === 'blockquote') outLines.push('"' + t.replace(/^["“]|["”]$/g, '') + '"');
-            else outLines.push(t);
+            if (tag === 'h1') {
+              outLines.push(t.toUpperCase());
+            } else if (tag === 'h2') {
+              if (/^(INTRODUÇÃO|ELUCIDAÇÃO|TEMA|CONCLUSÃO|APLICAÇÃO)/i.test(t)) outLines.push(t.toUpperCase());
+              else if (/^(\d+|I|II|III|IV|V)\.\s+/.test(t)) outLines.push(t);
+              else outLines.push(`${ptCounter++}. ${t}`);
+            } else if (tag === 'h3' || tag === 'h4') {
+              if (/^[A-H]\.\s+/.test(t)) outLines.push(t);
+              else outLines.push('A. ' + t);
+            } else if (tag === 'blockquote') {
+              outLines.push('[APOIO] ' + t);
+            } else {
+              const hasBoldItalic = el.querySelector('strong em, em strong, b i, i b');
+              if (hasBoldItalic && t.length < 220) outLines.push('[DESTAQUE] ' + t);
+              else outLines.push(t);
+            }
           });
           extracted = outLines.length ? outLines.join('\n') : tmpDiv.innerText;
         } else if (file.name.toLowerCase().endsWith('.pdf')) {
@@ -1315,7 +1704,7 @@ APLICAÇÃO E CONCLUSÃO
 
         document.getElementById('impText').value = extracted.trim();
         autoDetectBook(baseName + ' ' + extracted.slice(0, 300));
-        status.textContent = `Arquivo "${file.name}" carregado com sucesso! Revise os dados e clique em Salvar.`;
+        status.textContent = `Arquivo "${file.name}" carregado! Revise os campos e clique em Salvar.`;
       } catch (err) {
         status.textContent = 'Erro ao ler arquivo: ' + err.message;
       }
@@ -1335,13 +1724,14 @@ APLICAÇÃO E CONCLUSÃO
       const title = document.getElementById('impTitle').value.trim();
       const rawText = document.getElementById('impText').value.trim();
       if (!title || !rawText) {
-        alert('Preencha o título e o conteúdo do sermão.');
+        alert('Preencha o tema/título e o conteúdo do sermão.');
         return;
       }
       const newSermon = {
         id: 'sermon-' + Date.now(),
         title,
         series: document.getElementById('impSeries').value.trim(),
+        linkPhrase: document.getElementById('impLinkPhrase').value.trim(),
         bookId: Number(document.getElementById('impBook').value),
         ref: document.getElementById('impRef').value.trim(),
         rawText
@@ -1351,6 +1741,92 @@ APLICAÇÃO E CONCLUSÃO
       loadSermon(newSermon.id);
       renderCatalog();
       closeModal();
+    }
+
+    // ====== ONEDRIVE (MICROSOFT GRAPH API + MSAL.JS) ======
+    async function connectOneDrive() {
+      const clientId = document.getElementById('oneDriveClientId').value.trim();
+      if (!clientId) {
+        alert('Cole o seu Microsoft Application (Client) ID primeiro.');
+        return;
+      }
+      localStorage.setItem('expositio_onedrive_client', clientId);
+      if (!window.msal) {
+        alert('Aguarde o carregamento da biblioteca Microsoft MSAL ou verifique sua conexão.');
+        return;
+      }
+      const status = document.getElementById('oneDriveStatus');
+      status.textContent = 'Abrindo login da Microsoft...';
+      try {
+        msalInstance = new msal.PublicClientApplication({
+          auth: {
+            clientId: clientId,
+            authority: 'https://login.microsoftonline.com/consumers',
+            redirectUri: window.location.origin + window.location.pathname
+          },
+          cache: { cacheLocation: 'localStorage' }
+        });
+        const loginResp = await msalInstance.loginPopup({ scopes: ['Files.Read', 'User.Read'] });
+        const tokenResp = await msalInstance.acquireTokenSilent({
+          scopes: ['Files.Read'],
+          account: loginResp.account
+        }).catch(() => msalInstance.acquireTokenPopup({ scopes: ['Files.Read'] }));
+
+        oneDriveToken = tokenResp.accessToken;
+        status.textContent = `Conectado ao OneDrive como ${loginResp.account.username}!`;
+        searchOneDriveFiles();
+      } catch (err) {
+        status.textContent = 'Erro ao conectar OneDrive: ' + (err.message || err);
+      }
+    }
+
+    async function searchOneDriveFiles() {
+      if (!oneDriveToken) {
+        alert('Clique em "Conectar OneDrive" primeiro.');
+        return;
+      }
+      const status = document.getElementById('oneDriveStatus');
+      const query = (document.getElementById('oneDriveSearch').value || '').trim();
+      status.textContent = 'Buscando sermões (.docx e .pdf) no OneDrive...';
+
+      try {
+        const qTerm = query ? encodeURIComponent(query) : encodeURIComponent('.docx');
+        const url = `https://graph.microsoft.com/v1.0/me/drive/root/search(q='${qTerm}')?$top=40&$select=id,name,file,@microsoft.graph.downloadUrl`;
+        const res = await fetch(url, { headers: { Authorization: 'Bearer ' + oneDriveToken } });
+        const data = await res.json();
+        const files = (data.value || []).filter(f => f.name && /\.(docx|pdf|txt)$/i.test(f.name));
+        status.textContent = `${files.length} arquivos encontrados no OneDrive.`;
+
+        if (!files.length) {
+          document.getElementById('oneDriveFilesList').innerHTML = `<p style="font-size:13px;color:var(--text-muted);">Nenhum arquivo .docx ou .pdf encontrado para essa busca.</p>`;
+          return;
+        }
+        document.getElementById('oneDriveFilesList').innerHTML = files.map(f => `
+          <div class="sermon-card" onclick="importFromOneDrive('${f.id}', '${escapeHtml(f.name)}')">
+            <div><strong>${escapeHtml(f.name)}</strong></div>
+            <span class="badge">Importar</span>
+          </div>
+        `).join('');
+      } catch (err) {
+        status.textContent = 'Erro ao buscar no OneDrive: ' + err.message;
+      }
+    }
+
+    async function importFromOneDrive(itemId, fileName) {
+      const status = document.getElementById('oneDriveStatus');
+      status.textContent = `Baixando "${fileName}" do OneDrive...`;
+      try {
+        const res = await fetch(`https://graph.microsoft.com/v1.0/me/drive/items/${itemId}/content`, {
+          headers: { Authorization: 'Bearer ' + oneDriveToken }
+        });
+        if (!res.ok) throw new Error('Falha ao baixar arquivo.');
+        const blob = await res.blob();
+        const file = new File([blob], fileName, { type: blob.type });
+        switchTab('import');
+        await handleFileUpload({ target: { files: [file] } });
+      } catch (err) {
+        status.textContent = 'Erro ao baixar do OneDrive: ' + err.message;
+      }
     }
 
     // ====== GOOGLE DRIVE API v3 ======
@@ -1453,7 +1929,6 @@ APLICAÇÃO E CONCLUSÃO
       reader.readAsText(file);
     }
 
-
     // ====== EDITOR DE SERMÃO ======
     function openEditorForCurrent() {
       const s = sermons.find(x => x.id === currentSermonId) || sermons[0];
@@ -1469,6 +1944,7 @@ APLICAÇÃO E CONCLUSÃO
       document.getElementById('editId').value = s.id;
       document.getElementById('editTitle').value = s.title || '';
       document.getElementById('editSeries').value = s.series || '';
+      document.getElementById('editLinkPhrase').value = s.linkPhrase || '';
       document.getElementById('editBook').value = s.bookId || 1;
       document.getElementById('editRef').value = s.ref || '';
       document.getElementById('editText').value = s.rawText || '';
@@ -1481,9 +1957,10 @@ APLICAÇÃO E CONCLUSÃO
       document.getElementById('editId').value = '';
       document.getElementById('editTitle').value = '';
       document.getElementById('editSeries').value = '';
+      document.getElementById('editLinkPhrase').value = '';
       document.getElementById('editBook').value = 1;
       document.getElementById('editRef').value = '';
-      document.getElementById('editText').value = 'INTRODUÇÃO\n\nI. PRIMEIRO PONTO\nA. Subponto\n\nAPLICAÇÃO E CONCLUSÃO\n';
+      document.getElementById('editText').value = 'INTRODUÇÃO\n\n1. PRIMEIRO PONTO\nA. SUBPONTO\n[EXPOSTO] (Lc 1:26) Texto bíblico exposto...\n\nCONCLUSÃO FINAL\n';
       document.getElementById('editorBackdrop').classList.add('open');
     }
 
@@ -1507,32 +1984,30 @@ APLICAÇÃO E CONCLUSÃO
       const title = document.getElementById('editTitle').value.trim();
       const rawText = document.getElementById('editText').value.trim();
       if (!title || !rawText) {
-        alert('Preencha o título e o conteúdo da exposição.');
+        alert('Preencha o tema/título e o conteúdo da exposição.');
         return;
       }
       const updatedData = {
         id: id || ('sermon-' + Date.now()),
         title,
         series: document.getElementById('editSeries').value.trim(),
+        linkPhrase: document.getElementById('editLinkPhrase').value.trim(),
         bookId: Number(document.getElementById('editBook').value),
         ref: document.getElementById('editRef').value.trim(),
         rawText
       };
 
       const idx = sermons.findIndex(x => x.id === updatedData.id);
-      if (idx >= 0) {
-        sermons[idx] = updatedData;
-      } else {
-        sermons.push(updatedData);
-      }
+      if (idx >= 0) sermons[idx] = updatedData;
+      else sermons.push(updatedData);
+
       localStorage.setItem('expositio_sermons', JSON.stringify(sermons));
       loadSermon(updatedData.id);
       renderCatalog();
       closeEditor();
     }
 
-
-    // ====== BÍBLIA INTERATIVA (API + CACHE OFFLINE) ======
+    // ====== BÍBLIA INTERATIVA (MULTI-API + CACHE OFFLINE) ======
     const INLINE_BIBLE_REGEX = /\b(Gênesis|Êxodo|Levítico|Números|Deuteronômio|Josué|Juízes|Rute|1\s?Samuel|2\s?Samuel|1\s?Reis|2\s?Reis|1\s?Crônicas|2\s?Crônicas|Esdras|Neemias|Ester|Jó|Salmos?|Provérbios|Eclesiastes|Cantares|Isaías|Jeremias|Lamentações|Ezequiel|Daniel|Oséias|Joel|Amós|Obadias|Jonas|Miquéias|Naum|Habacuque|Sofonias|Ageu|Zacarias|Malaquias|Mateus|Marcos|Lucas|João|Atos|Romanos|1\s?Coríntios|2\s?Coríntios|Gálatas|Efésios|Filipenses|Colossenses|1\s?Tessalonicenses|2\s?Tessalonicenses|1\s?Timóteo|2\s?Timóteo|Tito|Filemom|Hebreus|Tiago|1\s?Pedro|2\s?Pedro|1\s?João|2\s?João|3\s?João|Judas|Apocalipse|Gn|Êx|Lv|Nm|Dt|Js|Jz|Rt|Sl|Pv|Is|Jr|Ez|Dn|Mt|Mc|Lc|Jo|At|Rm|1Co|2Co|Gl|Ef|Fp|Cl|Hb|Tg|Ap)\s+(\d+)[:\.](\d+)(?:\s*[-–]\s*(\d+))?/gi;
 
     function linkifyBibleRefs(rawStr) {
@@ -1566,9 +2041,7 @@ APLICAÇÃO E CONCLUSÃO
         opt.textContent = 'Cap. ' + i;
         chSel.appendChild(opt);
       }
-      if (defaultChapter && defaultChapter <= book.ch) {
-        chSel.value = defaultChapter;
-      }
+      if (defaultChapter && defaultChapter <= book.ch) chSel.value = defaultChapter;
     }
 
     function openBibleByRef(refStr) {
@@ -1624,7 +2097,6 @@ APLICAÇÃO E CONCLUSÃO
 
       let verses = null;
 
-      // Fonte 1: Bolls.life API (suporta ARA, NAA, NVIPT, ACF com CORS)
       try {
         const res1 = await fetch(`https://bolls.life/get-text/${version}/${book.id}/${ch}/`);
         if (res1.ok) {
@@ -1635,7 +2107,6 @@ APLICAÇÃO E CONCLUSÃO
         }
       } catch (_) {}
 
-      // Fonte 2 (Fallback): HelloAO Free Bible API (Português)
       if (!verses) {
         try {
           const res2 = await fetch(`https://bible.helloao.org/api/por_blj/${book.yv}/${ch}.json`);
@@ -1654,7 +2125,6 @@ APLICAÇÃO E CONCLUSÃO
         } catch (_) {}
       }
 
-      // Fonte 3 (Fallback): bible-api.com (Almeida)
       if (!verses) {
         try {
           const res3 = await fetch(`https://bible-api.com/${encodeURIComponent(book.api + ' ' + ch)}?translation=almeida`);
@@ -1673,7 +2143,7 @@ APLICAÇÃO E CONCLUSÃO
         renderBibleVerses(verses, book.name, ch, vStart, vEnd);
       } else {
         badge.textContent = '';
-        container.innerHTML = `<p style="font-family:sans-serif;font-size:14px;color:var(--timer-danger);">Não foi possível carregar ${book.name} ${ch} agora. Verifique a ligação à internet ou utilize o atalho <strong>Bible.com ↗</strong> acima.</p>`;
+        container.innerHTML = `<p style="font-family:sans-serif;font-size:14px;color:var(--timer-red);">Não foi possível carregar ${book.name} ${ch} agora. Verifique a internet ou use o link <strong>Bible.com ↗</strong> acima.</p>`;
       }
     }
 
@@ -1697,7 +2167,6 @@ APLICAÇÃO E CONCLUSÃO
       return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
     }
 
-    // Registrar Service Worker (PWA)
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js').catch(() => {});
