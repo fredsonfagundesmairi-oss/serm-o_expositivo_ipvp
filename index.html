@@ -852,9 +852,18 @@
         <!-- TAB 2: IMPORTAR -->
         <div id="tab-import" style="display:none;">
           <div style="margin-bottom:12px;padding:12px;border:2px dashed var(--border);border-radius:12px;text-align:center;">
-            <p style="margin-bottom:6px;font-weight:600;font-size:13px;">Selecione um arquivo .DOCX, .PDF ou .TXT do seu aparelho</p>
-            <input type="file" id="fileInput" accept=".docx,.pdf,.txt" onchange="handleFileUpload(event)" style="max-width:340px;" />
-            <p id="importStatus" style="font-size:12px;color:var(--text-muted);margin-top:6px;"></p>
+            <p style="margin-bottom:8px;font-weight:600;font-size:13px;">Selecione <strong>um ou vários arquivos</strong> (.DOCX, .PDF, .TXT) ou uma <strong>pasta inteira</strong></p>
+            <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+              <label class="btn" style="margin:0;cursor:pointer;">
+                📄 Selecionar Arquivo(s)
+                <input type="file" id="fileInput" accept=".docx,.pdf,.txt" multiple onchange="handleFileUpload(event)" style="display:none;" />
+              </label>
+              <label class="btn" style="margin:0;cursor:pointer;">
+                📁 Selecionar Pasta / Série
+                <input type="file" id="folderInput" webkitdirectory directory multiple onchange="handleFileUpload(event)" style="display:none;" />
+              </label>
+            </div>
+            <p id="importStatus" style="font-size:12px;color:var(--text-muted);margin-top:8px;"></p>
           </div>
 
           <div class="form-row">
@@ -889,7 +898,10 @@
             <textarea id="impText" rows="7" placeholder="Cole aqui ou carregue um arquivo DOCX/PDF acima..."></textarea>
           </div>
 
-          <button class="btn btn-primary" onclick="saveImportedSermon()">💾 Salvar no Acervo e Abrir</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn" onclick="saveImportedSermon(false)">💾 Apenas Salvar no Acervo</button>
+            <button class="btn btn-primary" onclick="saveImportedSermon(true)">📖 Salvar e Abrir Agora</button>
+          </div>
         </div>
 
         <!-- TAB 3: ONEDRIVE (MICROSOFT) -->
@@ -1636,94 +1648,144 @@ Confie no Deus que cumpre suas promessas. Olhe para Cristo, o Salvador prometido
       renderCatalog();
     }
 
-    // ====== IMPORTAÇÃO REAL DE DOCX / PDF / TXT ======
-    async function handleFileUpload(event) {
-      const file = event.target.files[0];
-      if (!file) return;
-      const status = document.getElementById('importStatus');
-      status.textContent = 'Lendo arquivo...';
-
-      const baseName = file.name.replace(/\.(docx|pdf|txt)$/i, '');
-      document.getElementById('impTitle').value = baseName;
-
-      try {
-        let extracted = '';
-        if (file.name.toLowerCase().endsWith('.docx')) {
-          const arrayBuffer = await file.arrayBuffer();
-          const result = await mammoth.convertToHtml({ arrayBuffer });
-          const tmpDiv = document.createElement('div');
-          tmpDiv.innerHTML = result.value;
-          const outLines = [];
-          let ptCounter = 1;
-          tmpDiv.querySelectorAll('h1,h2,h3,h4,p,li,blockquote').forEach(el => {
-            const t = el.innerText.trim();
-            if (!t) return;
-            const tag = el.tagName.toLowerCase();
-            if (tag === 'h1') {
-              outLines.push(t.toUpperCase());
-            } else if (tag === 'h2') {
-              if (/^(INTRODUÇÃO|ELUCIDAÇÃO|TEMA|CONCLUSÃO|APLICAÇÃO)/i.test(t)) outLines.push(t.toUpperCase());
-              else if (/^(\d+|I|II|III|IV|V)\.\s+/.test(t)) outLines.push(t);
-              else outLines.push(`${ptCounter++}. ${t}`);
-            } else if (tag === 'h3' || tag === 'h4') {
-              if (/^[A-H]\.\s+/.test(t)) outLines.push(t);
-              else outLines.push('A. ' + t);
-            } else if (tag === 'blockquote') {
-              outLines.push('[APOIO] ' + t);
-            } else {
-              const hasBoldItalic = el.querySelector('strong em, em strong, b i, i b');
-              if (hasBoldItalic && t.length < 220) outLines.push('[DESTAQUE] ' + t);
-              else outLines.push(t);
-            }
-          });
-          extracted = outLines.length ? outLines.join('\n') : tmpDiv.innerText;
-        } else if (file.name.toLowerCase().endsWith('.pdf')) {
-          const arrayBuffer = await file.arrayBuffer();
-          const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-          let pages = [];
-          for (let i = 1; i <= pdf.numPages; i++) {
-            const page = await pdf.getPage(i);
-            const content = await page.getTextContent();
-            let lastY = null;
-            let pageLines = [];
-            let currentLine = '';
-            for (const it of content.items) {
-              const y = it.transform ? Math.round(it.transform[5]) : null;
-              if (lastY !== null && y !== null && Math.abs(y - lastY) > 6) {
-                if (currentLine.trim()) pageLines.push(currentLine.trim());
-                currentLine = it.str;
-              } else {
-                currentLine += (currentLine && !currentLine.endsWith(' ') && !it.str.startsWith(' ') ? ' ' : '') + it.str;
-              }
-              if (y !== null) lastY = y;
-            }
-            if (currentLine.trim()) pageLines.push(currentLine.trim());
-            pages.push(pageLines.join('\n'));
+    // ====== IMPORTAÇÃO REAL DE DOCX / PDF / TXT (INDIVIDUAL, MÚLTIPLOS OU PASTA) ======
+    async function extractTextFromFile(file) {
+      let extracted = '';
+      if (file.name.toLowerCase().endsWith('.docx')) {
+        const arrayBuffer = await file.arrayBuffer();
+        const result = await mammoth.convertToHtml({ arrayBuffer });
+        const tmpDiv = document.createElement('div');
+        tmpDiv.innerHTML = result.value;
+        const outLines = [];
+        let ptCounter = 1;
+        tmpDiv.querySelectorAll('h1,h2,h3,h4,p,li,blockquote').forEach(el => {
+          const t = el.innerText.trim();
+          if (!t) return;
+          const tag = el.tagName.toLowerCase();
+          if (tag === 'h1') {
+            outLines.push(t.toUpperCase());
+          } else if (tag === 'h2') {
+            if (/^(INTRODUÇÃO|ELUCIDAÇÃO|TEMA|CONCLUSÃO|APLICAÇÃO)/i.test(t)) outLines.push(t.toUpperCase());
+            else if (/^(\d+|I|II|III|IV|V)\.\s+/.test(t)) outLines.push(t);
+            else outLines.push(`${ptCounter++}. ${t}`);
+          } else if (tag === 'h3' || tag === 'h4') {
+            if (/^[A-H]\.\s+/.test(t)) outLines.push(t);
+            else outLines.push('A. ' + t);
+          } else if (tag === 'blockquote') {
+            outLines.push('[APOIO] ' + t);
+          } else {
+            const hasBoldItalic = el.querySelector('strong em, em strong, b i, i b');
+            if (hasBoldItalic && t.length < 220) outLines.push('[DESTAQUE] ' + t);
+            else outLines.push(t);
           }
-          extracted = pages.join('\n\n');
-        } else {
-          extracted = await file.text();
+        });
+        extracted = outLines.length ? outLines.join('\n') : tmpDiv.innerText;
+      } else if (file.name.toLowerCase().endsWith('.pdf')) {
+        const arrayBuffer = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+        let pages = [];
+        for (let i = 1; i <= pdf.numPages; i++) {
+          const page = await pdf.getPage(i);
+          const content = await page.getTextContent();
+          let lastY = null;
+          let pageLines = [];
+          let currentLine = '';
+          for (const it of content.items) {
+            const y = it.transform ? Math.round(it.transform[5]) : null;
+            if (lastY !== null && y !== null && Math.abs(y - lastY) > 6) {
+              if (currentLine.trim()) pageLines.push(currentLine.trim());
+              currentLine = it.str;
+            } else {
+              currentLine += (currentLine && !currentLine.endsWith(' ') && !it.str.startsWith(' ') ? ' ' : '') + it.str;
+            }
+            if (y !== null) lastY = y;
+          }
+          if (currentLine.trim()) pageLines.push(currentLine.trim());
+          pages.push(pageLines.join('\n'));
         }
-
-        document.getElementById('impText').value = extracted.trim();
-        autoDetectBook(baseName + ' ' + extracted.slice(0, 300));
-        status.textContent = `Arquivo "${file.name}" carregado! Revise os campos e clique em Salvar.`;
-      } catch (err) {
-        status.textContent = 'Erro ao ler arquivo: ' + err.message;
+        extracted = pages.join('\n\n');
+      } else {
+        extracted = await file.text();
       }
+      return extracted.trim();
+    }
+
+    function detectBookId(text) {
+      const lower = (text || '').toLowerCase();
+      for (const b of BIBLE_BOOKS) {
+        if (lower.includes(b.name.toLowerCase())) return b.id;
+      }
+      return 1;
     }
 
     function autoDetectBook(text) {
-      const lower = text.toLowerCase();
-      for (const b of BIBLE_BOOKS) {
-        if (lower.includes(b.name.toLowerCase())) {
-          document.getElementById('impBook').value = b.id;
-          break;
-        }
-      }
+      document.getElementById('impBook').value = detectBookId(text);
     }
 
-    function saveImportedSermon() {
+    async function handleFileUpload(event) {
+      const rawFiles = Array.from(event.target.files || []);
+      const validFiles = rawFiles.filter(f => /\.(docx|pdf|txt)$/i.test(f.name));
+      if (!validFiles.length) return;
+
+      const status = document.getElementById('importStatus');
+
+      // Caso 1: apenas 1 arquivo -> carrega na prévia para revisão manual
+      if (validFiles.length === 1) {
+        const file = validFiles[0];
+        status.textContent = `Lendo "${file.name}"...`;
+        const baseName = file.name.replace(/\.(docx|pdf|txt)$/i, '');
+        document.getElementById('impTitle').value = baseName;
+
+        try {
+          const extracted = await extractTextFromFile(file);
+          document.getElementById('impText').value = extracted;
+          autoDetectBook(baseName + ' ' + extracted.slice(0, 300));
+          status.textContent = `Arquivo "${file.name}" carregado! Revise os campos e escolha "Apenas Salvar no Acervo" ou "Salvar e Abrir Agora".`;
+        } catch (err) {
+          status.textContent = 'Erro ao ler arquivo: ' + err.message;
+        }
+        return;
+      }
+
+      // Caso 2: vários arquivos ou pasta inteira -> importa tudo em lote para o Acervo
+      const defaultSeries = document.getElementById('impSeries').value.trim();
+      const firstRel = validFiles[0].webkitRelativePath || '';
+      const folderName = firstRel.includes('/') ? firstRel.split('/')[0] : '';
+      const seriesToUse = defaultSeries || folderName || '';
+
+      let okCount = 0;
+      let errCount = 0;
+      status.textContent = `Importando ${validFiles.length} arquivos em lote...`;
+
+      for (let i = 0; i < validFiles.length; i++) {
+        const file = validFiles[i];
+        status.textContent = `Importando (${i + 1}/${validFiles.length}): ${file.name}...`;
+        try {
+          const extracted = await extractTextFromFile(file);
+          if (!extracted) { errCount++; continue; }
+          const baseName = file.name.replace(/\.(docx|pdf|txt)$/i, '');
+          sermons.push({
+            id: 'sermon-' + Date.now() + '-' + i,
+            title: baseName,
+            series: seriesToUse,
+            linkPhrase: '',
+            bookId: detectBookId(baseName + ' ' + extracted.slice(0, 300)),
+            ref: '',
+            rawText: extracted
+          });
+          okCount++;
+        } catch (_) {
+          errCount++;
+        }
+      }
+
+      localStorage.setItem('expositio_sermons', JSON.stringify(sermons));
+      renderCatalog();
+      status.textContent = `Concluído! ${okCount} sermões adicionados ao acervo${seriesToUse ? ' na série "' + seriesToUse + '"' : ''}${errCount ? ` (${errCount} falharam)` : ''}.`;
+      switchTab('catalog');
+    }
+
+    function saveImportedSermon(openAfter) {
       const title = document.getElementById('impTitle').value.trim();
       const rawText = document.getElementById('impText').value.trim();
       if (!title || !rawText) {
@@ -1741,9 +1803,19 @@ Confie no Deus que cumpre suas promessas. Olhe para Cristo, o Salvador prometido
       };
       sermons.push(newSermon);
       localStorage.setItem('expositio_sermons', JSON.stringify(sermons));
-      loadSermon(newSermon.id);
       renderCatalog();
-      closeModal();
+
+      if (openAfter) {
+        loadSermon(newSermon.id);
+        closeModal();
+      } else {
+        document.getElementById('impTitle').value = '';
+        document.getElementById('impRef').value = '';
+        document.getElementById('impLinkPhrase').value = '';
+        document.getElementById('impText').value = '';
+        document.getElementById('importStatus').textContent = `Sermão "${title}" salvo no acervo!`;
+        switchTab('catalog');
+      }
     }
 
     // ====== ONEDRIVE (MICROSOFT GRAPH API + MSAL.JS) ======
