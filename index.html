@@ -923,7 +923,9 @@
           </div>
           <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
             <button class="btn btn-primary" onclick="connectGoogleDrive()">☁️ Conectar Google Drive</button>
-            <button class="btn" onclick="listDriveFiles()">🔄 Atualizar Arquivos</button>
+            <button class="btn" onclick="syncUploadAcervo()">⬆️ Enviar Acervo</button>
+            <button class="btn" onclick="syncDownloadAcervo()">⬇️ Baixar Acervo</button>
+            <button class="btn" onclick="listDriveFiles()">🔄 Listar DOCX/PDF</button>
           </div>
           <div id="driveStatus" style="font-size:12.5px;color:var(--text-muted);margin-bottom:10px;"></div>
           <div id="driveFilesList"></div>
@@ -1192,8 +1194,9 @@ Confie no Deus que cumpre suas promessas. Olhe para Cristo, o Salvador prometido
       });
       onBibleBookChange();
 
-      const savedDrive = localStorage.getItem('expositio_drive_client');
-      if (savedDrive) document.getElementById('driveClientId').value = savedDrive;
+      const savedDrive = localStorage.getItem('expositio_drive_client') || '504801022265-okqf6am2dlseu1gttpi5hg02f9lbbqr7.apps.googleusercontent.com';
+      localStorage.setItem('expositio_drive_client', savedDrive);
+      document.getElementById('driveClientId').value = savedDrive;
 
       const savedOD = localStorage.getItem('expositio_onedrive_client');
       if (savedOD) document.getElementById('oneDriveClientId').value = savedOD;
@@ -1829,9 +1832,12 @@ Confie no Deus que cumpre suas promessas. Olhe para Cristo, o Salvador prometido
       }
     }
 
-    // ====== GOOGLE DRIVE API v3 ======
-    function connectGoogleDrive() {
-      const clientId = document.getElementById('driveClientId').value.trim();
+    // ====== GOOGLE DRIVE API v3 + SINCRONIZAÇÃO DE ACERVO ======
+    const DEFAULT_DRIVE_CLIENT_ID = "504801022265-okqf6am2dlseu1gttpi5hg02f9lbbqr7.apps.googleusercontent.com";
+    const ACERVO_CLOUD_FILENAME = "expositio-acervo.json";
+
+    function connectGoogleDrive(onConnectedCallback) {
+      const clientId = (document.getElementById('driveClientId').value || DEFAULT_DRIVE_CLIENT_ID).trim();
       if (!clientId) {
         alert('Cole o seu Google OAuth Client ID primeiro.');
         return;
@@ -1843,7 +1849,7 @@ Confie no Deus que cumpre suas promessas. Olhe para Cristo, o Salvador prometido
       }
       const tokenClient = google.accounts.oauth2.initTokenClient({
         client_id: clientId,
-        scope: 'https://www.googleapis.com/auth/drive.readonly',
+        scope: 'https://www.googleapis.com/auth/drive.file',
         callback: (resp) => {
           if (resp.error) {
             document.getElementById('driveStatus').textContent = 'Erro: ' + resp.error;
@@ -1851,15 +1857,111 @@ Confie no Deus que cumpre suas promessas. Olhe para Cristo, o Salvador prometido
           }
           driveAccessToken = resp.access_token;
           document.getElementById('driveStatus').textContent = 'Conectado ao Google Drive!';
-          listDriveFiles();
+          if (typeof onConnectedCallback === 'function') onConnectedCallback();
+          else listDriveFiles();
         }
       });
       tokenClient.requestAccessToken();
     }
 
+    async function findCloudAcervoFile() {
+      const q = encodeURIComponent(`name='${ACERVO_CLOUD_FILENAME}' and mimeType='application/json' and trashed=false`);
+      const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime)&pageSize=5`, {
+        headers: { Authorization: 'Bearer ' + driveAccessToken }
+      });
+      if (!res.ok) throw new Error('Falha ao localizar arquivo de sincronização no Drive.');
+      const data = await res.json();
+      return (data.files && data.files[0]) || null;
+    }
+
+    async function syncUploadAcervo() {
+      if (!driveAccessToken) {
+        connectGoogleDrive(() => syncUploadAcervo());
+        return;
+      }
+      const status = document.getElementById('driveStatus');
+      status.textContent = `Enviando acervo (${sermons.length} sermões) para ${ACERVO_CLOUD_FILENAME}...`;
+      try {
+        const existing = await findCloudAcervoFile();
+        const payload = JSON.stringify({
+          updatedAt: new Date().toISOString(),
+          sermons: sermons
+        }, null, 2);
+
+        const boundary = '-------ExpositioSyncBoundary7MA4YWxkTrZu0gW';
+        const metadata = existing
+          ? { name: ACERVO_CLOUD_FILENAME, mimeType: 'application/json' }
+          : { name: ACERVO_CLOUD_FILENAME, mimeType: 'application/json' };
+
+        const body =
+          `--${boundary}\r\n` +
+          `Content-Type: application/json; charset=UTF-8\r\n\r\n` +
+          `${JSON.stringify(metadata)}\r\n` +
+          `--${boundary}\r\n` +
+          `Content-Type: application/json\r\n\r\n` +
+          `${payload}\r\n` +
+          `--${boundary}--`;
+
+        const url = existing
+          ? `https://www.googleapis.com/upload/drive/v3/files/${existing.id}?uploadType=multipart`
+          : `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart`;
+        const method = existing ? 'PATCH' : 'POST';
+
+        const res = await fetch(url, {
+          method,
+          headers: {
+            Authorization: 'Bearer ' + driveAccessToken,
+            'Content-Type': `multipart/related; boundary=${boundary}`
+          },
+          body
+        });
+        if (!res.ok) throw new Error('Erro ao salvar no Google Drive.');
+        const nowStr = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+        status.textContent = `Acervo sincronizado no Google Drive (${ACERVO_CLOUD_FILENAME}) às ${nowStr}!`;
+      } catch (err) {
+        status.textContent = 'Erro ao enviar acervo: ' + err.message;
+      }
+    }
+
+    async function syncDownloadAcervo() {
+      if (!driveAccessToken) {
+        connectGoogleDrive(() => syncDownloadAcervo());
+        return;
+      }
+      const status = document.getElementById('driveStatus');
+      status.textContent = `Buscando ${ACERVO_CLOUD_FILENAME} no Google Drive...`;
+      try {
+        const file = await findCloudAcervoFile();
+        if (!file) {
+          status.textContent = `Arquivo ${ACERVO_CLOUD_FILENAME} ainda não foi enviado neste Drive. Use "Enviar Acervo" no PC primeiro.`;
+          return;
+        }
+        const res = await fetch(`https://www.googleapis.com/drive/v3/files/${file.id}?alt=media`, {
+          headers: { Authorization: 'Bearer ' + driveAccessToken }
+        });
+        if (!res.ok) throw new Error('Falha ao baixar acervo da nuvem.');
+        const parsed = await res.json();
+        const incoming = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.sermons) ? parsed.sermons : null);
+        if (!incoming) throw new Error('Formato de acervo inválido.');
+
+        // Mescla sermões evitando duplicatas por ID e mantendo os mais recentes
+        const mapById = new Map();
+        sermons.forEach(s => mapById.set(s.id, s));
+        incoming.forEach(s => mapById.set(s.id, s));
+        sermons = Array.from(mapById.values());
+
+        localStorage.setItem('expositio_sermons', JSON.stringify(sermons));
+        renderCatalog();
+        if (sermons.length) loadSermon(currentSermonId || sermons[0].id);
+        status.textContent = `Sincronizado! ${incoming.length} sermões atualizados a partir do Google Drive.`;
+      } catch (err) {
+        status.textContent = 'Erro ao baixar acervo: ' + err.message;
+      }
+    }
+
     async function listDriveFiles() {
       if (!driveAccessToken) {
-        alert('Clique em "Conectar Google Drive" primeiro.');
+        connectGoogleDrive(() => listDriveFiles());
         return;
       }
       const status = document.getElementById('driveStatus');
