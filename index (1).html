@@ -1,0 +1,2740 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>EXPOSITIO — Leitor de Púlpito</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <meta name="theme-color" content="#F8F5EE" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+
+  <!-- Bibliotecas para leitura real de DOCX e PDF no navegador -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- Google Identity Services para Google Drive -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <!-- Microsoft MSAL.js para OneDrive -->
+  <script src="https://alcdn.msauth.net/browser/2.38.3/js/msal-browser.min.js" async defer></script>
+
+  <style>
+    :root {
+      --bg: #F8F5EE;
+      --bg-card: #EFEAE0;
+      --bg-sidebar: #F2EDE2;
+      --text: #1A1918;
+      --text-muted: #5F5850;
+      --border: #DCD4C5;
+      --accent: #2C3E50;
+      --accent-soft: #E5EBF0;
+
+      /* Cores de formatação fiel ao modelo Word do Pastor */
+      --fmt-major-bg: #EFEFEF;
+      --fmt-major-text: #111111;
+      --fmt-point-bg: #D9D9D9;
+      --fmt-point-text: #111111;
+      --fmt-point-border: #222222;
+      --fmt-sub-bg: #EEEDE1;
+      --fmt-sub-text: #111111;
+      --fmt-hi-bg: #F2F2F2;
+      --fmt-hi-text: #111111;
+      --fmt-bible-bg: #F3EFE4;
+      --fmt-bible-text: #111111;
+      --fmt-support-bg: #D9D9D9;
+      --fmt-support-border: #333333;
+      --fmt-support-text: #111111;
+      --bible-link: #1F4E78;
+
+      /* Cores do Cronômetro */
+      --timer-green: #2E7D4F;
+      --timer-orange: #E67E22;
+      --timer-red: #C0392B;
+
+      --font-size: 18px;
+      --line-height: 1.55;
+      --page-w: 760px;
+      --page-gap: 48px;
+      --page-idx: 0;
+    }
+
+    [data-theme="light"] {
+      --bg: #FFFFFF;
+      --bg-card: #F5F6F8;
+      --bg-sidebar: #F8F9FA;
+      --text: #111111;
+      --text-muted: #555555;
+      --border: #E0E3E7;
+      --accent: #1E3A5F;
+      --accent-soft: #E8F0FE;
+    }
+
+    [data-theme="dark"] {
+      --bg: #0E1012;
+      --bg-card: #181B1F;
+      --bg-sidebar: #131619;
+      --text: #EAE6DF;
+      --text-muted: #9A958C;
+      --border: #2A2E35;
+      --accent: #7FA6C9;
+      --accent-soft: #1F2A36;
+
+      --fmt-major-bg: #22262C;
+      --fmt-major-text: #F2EFE9;
+      --fmt-point-bg: #2C313A;
+      --fmt-point-text: #FFFFFF;
+      --fmt-point-border: #6E7681;
+      --fmt-sub-bg: #25241D;
+      --fmt-sub-text: #F0ECE1;
+      --fmt-hi-bg: #1E2228;
+      --fmt-hi-text: #E6E3DC;
+      --fmt-bible-bg: #232018;
+      --fmt-bible-text: #F2ECE0;
+      --fmt-support-bg: #262930;
+      --fmt-support-border: #606773;
+      --fmt-support-text: #EAE6DF;
+      --bible-link: #8AB4E8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: background 0.2s, color 0.2s;
+    }
+
+    /* TOP BAR */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 14px;
+      background: var(--bg-sidebar);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+
+    .brand-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: none;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 5px 10px;
+      color: var(--text);
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 13px;
+    }
+    .brand-btn:hover { background: var(--bg-card); }
+    .brand-sub { font-size: 10.5px; font-weight: 500; color: var(--text-muted); display: block; text-align: left; }
+
+    /* TIMER */
+    .timer-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg);
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      padding: 5px 10px;
+      transition: border-color 0.3s, background 0.3s;
+    }
+    .timer-box.warn {
+      border-color: var(--timer-orange);
+      background: rgba(230, 126, 34, 0.08);
+    }
+    .timer-box.warn .timer-display { color: var(--timer-orange); }
+    .timer-box.danger {
+      border-color: var(--timer-red);
+      background: rgba(192, 57, 43, 0.1);
+      animation: pulseBorder 1.6s infinite;
+    }
+    .timer-box.danger .timer-display { color: var(--timer-red); }
+
+    @keyframes pulseBorder {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(192,57,43,0.4); }
+      50% { box-shadow: 0 0 0 6px rgba(192,57,43,0); }
+    }
+
+    .timer-display {
+      font-variant-numeric: tabular-nums;
+      font-size: 19px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      min-width: 82px;
+      text-align: center;
+      transition: color 0.3s;
+    }
+    .timer-target {
+      font-size: 11px;
+      color: var(--text-muted);
+      cursor: pointer;
+      border-bottom: 1px dashed var(--text-muted);
+    }
+    .timer-bar-wrap {
+      width: 58px;
+      height: 6px;
+      background: var(--border);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .timer-bar {
+      height: 100%;
+      width: 0%;
+      background: var(--timer-green);
+      transition: width 0.5s, background 0.3s;
+    }
+
+    .btn {
+      background: var(--bg-card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 9px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .btn:hover { filter: brightness(0.95); }
+    .btn-primary {
+      background: var(--accent);
+      color: #FFF;
+      border-color: var(--accent);
+    }
+    .btn-active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .btn-timer-go {
+      background: var(--timer-green);
+      color: #FFFFFF;
+      border-color: var(--timer-green);
+      transition: background 0.3s, border-color 0.3s;
+    }
+    .btn-timer-danger {
+      background: var(--timer-red) !important;
+      color: #FFFFFF !important;
+      border-color: var(--timer-red) !important;
+      animation: pulseBtn 1.2s infinite;
+    }
+    @keyframes pulseBtn {
+      0%, 100% { filter: brightness(1); }
+      50% { filter: brightness(1.22); }
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+
+    /* BARRA FIXA DO TEMA, FRASE DE LIGAÇÃO E PONTOS */
+    .anchor-bar {
+      background: var(--bg-card);
+      border-bottom: 1px solid var(--border);
+      padding: 6px 14px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 11.5px;
+      line-height: 1.35;
+    }
+    .anchor-top-row {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 6px 14px;
+    }
+    .anchor-label {
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      font-weight: 800;
+      color: var(--accent);
+      margin-right: 4px;
+    }
+    .anchor-theme {
+      font-weight: 700;
+      color: var(--text);
+      text-transform: uppercase;
+    }
+    .anchor-link-phrase {
+      color: var(--text-muted);
+      font-style: italic;
+    }
+    .anchor-points {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 1px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .anchor-point-chip {
+      white-space: nowrap;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 2px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .anchor-point-chip:hover, .anchor-point-chip.active {
+      background: var(--accent);
+      color: #FFF;
+      border-color: var(--accent);
+    }
+
+    /* MAIN LAYOUT */
+    .workspace {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* SIDEBAR OUTLINE */
+    aside.outline-sidebar {
+      width: 245px;
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border);
+      padding: 14px;
+      overflow-y: auto;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .outline-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--text-muted);
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+    .outline-item {
+      text-align: left;
+      background: none;
+      border: none;
+      padding: 6px 8px;
+      border-radius: 6px;
+      color: var(--text);
+      font-size: 12.5px;
+      cursor: pointer;
+      line-height: 1.3;
+      border-left: 3px solid transparent;
+    }
+    .outline-item:hover { background: var(--bg-card); }
+    .outline-item.active {
+      background: var(--bg-card);
+      border-left-color: var(--accent);
+      font-weight: 700;
+    }
+    .outline-item.sub {
+      padding-left: 18px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* READER AREA (MODO PÁGINAS HORIZONTAL POR PADRÃO + MODO ROLAGEM OPCIONAL) */
+    main.reader {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      background: var(--bg);
+      user-select: text;
+    }
+
+    /* Modo Páginas (Horizontal tipo Word / Livro) */
+    main.reader.mode-paged {
+      overflow: hidden;
+      padding: 18px 46px;
+    }
+    main.reader.mode-paged .reader-viewport {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      position: relative;
+    }
+    main.reader.mode-paged .reader-inner {
+      height: 100%;
+      column-width: var(--page-w);
+      column-gap: var(--page-gap);
+      column-fill: auto;
+      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+      transform: translateX(calc(var(--page-idx) * -1 * (var(--page-w) + var(--page-gap))));
+      max-width: none;
+      margin: 0;
+    }
+
+    /* Modo Rolagem Vertical (opcional) */
+    main.reader.mode-scroll {
+      overflow-y: auto;
+      padding: 24px 36px 90px;
+      scroll-behavior: smooth;
+    }
+    main.reader.mode-scroll .reader-viewport {
+      width: 100%;
+      height: auto;
+    }
+    main.reader.mode-scroll .reader-inner {
+      max-width: 860px;
+      margin: 0 auto;
+      height: auto;
+      column-width: auto;
+      transform: none !important;
+    }
+
+    /* Zonas laterais de toque leve para virar página */
+    .page-tap-zone {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 44px;
+      z-index: 20;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      opacity: 0.28;
+      font-size: 26px;
+      font-weight: 700;
+      user-select: none;
+      transition: opacity 0.2s, background 0.2s;
+    }
+    .page-tap-zone:hover {
+      opacity: 0.85;
+      background: rgba(128,128,128,0.08);
+    }
+    .page-tap-left { left: 0; }
+    .page-tap-right { right: 0; }
+    main.reader.mode-scroll .page-tap-zone { display: none; }
+
+    /* TIPOGRAFIA FIEL AO MODELO WORD DO PASTOR (TIMES NEW ROMAN) */
+    .reader-inner {
+      font-family: "Times New Roman", Times, Georgia, serif;
+      font-size: var(--font-size);
+      line-height: var(--line-height);
+      color: var(--text);
+    }
+
+    .sermon-meta {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      font-weight: 600;
+    }
+
+    /* INTRODUÇÃO, ELUCIDAÇÃO, TEMA, CONCLUSÃO FINAL (16pt = 1.33em, Bold, Fundo cinza bem claro) */
+    .block-major {
+      font-size: 1.33em;
+      font-weight: 700;
+      text-transform: uppercase;
+      background: var(--fmt-major-bg);
+      color: var(--fmt-major-text);
+      padding: 5px 10px;
+      margin-top: 16px;
+      margin-bottom: 10px;
+      line-height: 1.3;
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+
+    /* 1. PONTOS (14pt = 1.17em, Bold, Centralizado, Fundo cinza médio, linha inferior) */
+    .block-point {
+      font-size: 1.17em;
+      font-weight: 700;
+      text-transform: uppercase;
+      text-align: center;
+      background: var(--fmt-point-bg);
+      color: var(--fmt-point-text);
+      border-bottom: 1.5px solid var(--fmt-point-border);
+      padding: 5px 12px;
+      margin-top: 18px;
+      margin-bottom: 10px;
+      line-height: 1.3;
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+
+    /* SUBPONTOS / APLICAÇÕES (12pt = 1em, Bold, Uppercase, Fundo bege claro) */
+    .block-subpoint {
+      font-size: 1em;
+      font-weight: 700;
+      text-transform: uppercase;
+      background: var(--fmt-sub-bg);
+      color: var(--fmt-sub-text);
+      padding: 4px 10px 4px min(1cm, 4%);
+      margin-top: 12px;
+      margin-bottom: 8px;
+      text-align: left;
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+
+    /* DESTAQUES: TRANSIÇÕES, FRASES DE IMPACTO (12pt = 1em, Negrito Itálico, Fundo cinza suave) */
+    .block-highlight {
+      font-size: 1em;
+      font-weight: 700;
+      font-style: italic;
+      background: var(--fmt-hi-bg);
+      color: var(--fmt-hi-text);
+      padding: 4px 10px 4px min(1cm, 4%);
+      margin: 8px 0;
+      text-align: justify;
+    }
+
+    /* TEXTO BÍBLICO EXPOSTO (12pt = 1em, Recuo esquerdo 4cm, Fundo bege suave, Justificado) */
+    .block-bible-main {
+      font-size: 1em;
+      font-weight: 400;
+      background: var(--fmt-bible-bg);
+      color: var(--fmt-bible-text);
+      margin: 10px 0 10px min(4cm, 16%);
+      padding: 6px 10px;
+      text-align: justify;
+      break-inside: avoid;
+    }
+
+    /* CITAÇÃO OU TEXTOS BÍBLICOS DE APOIO (12pt = 1em, Recuo direito 2cm, Fundo cinza com borda fina, Justificado) */
+    .block-support {
+      font-size: 1em;
+      font-weight: 400;
+      background: var(--fmt-support-bg);
+      color: var(--fmt-support-text);
+      border: 1px solid var(--fmt-support-border);
+      margin: 10px min(2cm, 8%) 10px min(1.5cm, 6%);
+      padding: 7px 14px;
+      text-align: justify;
+      break-inside: avoid;
+    }
+
+    /* PARÁGRAFOS (12pt = 1em, Justificado, Recuo primeira linha) */
+    .block-p {
+      font-size: 1em;
+      text-align: justify;
+      text-indent: min(1.25cm, 5%);
+      margin-bottom: 10px;
+    }
+
+    /* FOOTER PROGRESS */
+    footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 14px;
+      background: var(--bg-sidebar);
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+    .progress-track {
+      flex: 1;
+      max-width: 240px;
+      height: 5px;
+      background: var(--border);
+      border-radius: 4px;
+      margin: 0 12px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.25s;
+    }
+
+    /* MODAL (LIBRARY / IMPORT / DRIVE / ONEDRIVE) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--bg);
+      color: var(--text);
+      width: 100%;
+      max-width: 820px;
+      max-height: 90dvh;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.3);
+    }
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-sidebar);
+    }
+    .tabs {
+      display: flex;
+      gap: 6px;
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-sidebar);
+      flex-wrap: wrap;
+    }
+    .modal-body {
+      padding: 16px;
+      overflow-y: auto;
+      flex: 1;
+    }
+
+    .form-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    input, select, textarea {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text);
+      font-size: 13.5px;
+      font-family: inherit;
+    }
+    label { font-size: 11.5px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 3px; }
+
+    .sermon-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 8px;
+      cursor: pointer;
+    }
+    .sermon-card:hover { border-color: var(--accent); }
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    /* BIBLE DRAWER */
+    .bible-drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.35);
+      display: none;
+      justify-content: flex-end;
+      z-index: 120;
+    }
+    .bible-drawer-backdrop.open { display: flex; }
+    .bible-drawer {
+      width: 100%;
+      max-width: 480px;
+      height: 100dvh;
+      background: var(--bg);
+      color: var(--text);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      box-shadow: -10px 0 35px rgba(0,0,0,0.25);
+    }
+    .bible-drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: var(--bg-sidebar);
+      border-bottom: 1px solid var(--border);
+    }
+    .bible-drawer-controls {
+      display: grid;
+      grid-template-columns: 1fr 84px auto;
+      gap: 8px;
+      padding: 10px 14px;
+      background: var(--bg-sidebar);
+      border-bottom: 1px solid var(--border);
+    }
+    .bible-drawer-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px 20px 60px;
+      font-family: "Times New Roman", Times, Georgia, serif;
+      font-size: calc(var(--font-size) * 0.96);
+      line-height: 1.65;
+    }
+    .bible-verse {
+      margin-bottom: 8px;
+      padding: 3px 6px;
+      border-radius: 6px;
+      text-align: justify;
+    }
+    .bible-verse.highlight {
+      background: var(--fmt-sub-bg);
+      border-left: 3px solid var(--accent);
+    }
+    .bible-vnum {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 0.72em;
+      font-weight: 800;
+      color: var(--accent);
+      vertical-align: super;
+      margin-right: 4px;
+    }
+    .bible-ref-link {
+      color: var(--bible-link);
+      font-weight: 700;
+      text-decoration: underline;
+      text-decoration-style: dotted;
+      text-underline-offset: 2px;
+      cursor: pointer;
+    }
+    .bible-drawer-footer {
+      padding: 8px 14px;
+      background: var(--bg-sidebar);
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* PULPIT MODE */
+    body.pulpit-mode aside.outline-sidebar { display: none; }
+
+    @media (max-width: 900px) {
+      aside.outline-sidebar { display: none; }
+      main.reader.mode-paged { padding: 12px 30px; }
+      main.reader.mode-scroll { padding: 16px 16px 80px; }
+      .page-tap-zone { width: 28px; font-size: 20px; }
+      .form-row { grid-template-columns: 1fr; }
+    }
+  
+    /* MODO FOCO */
+    body.focus-mode header,
+    body.focus-mode .anchor-bar,
+    body.focus-mode aside.outline-sidebar,
+    body.focus-mode footer { display: none; }
+    body.focus-mode .focus-exit-btn { display: inline-flex; }
+    .focus-exit-btn {
+      display: none;
+      position: fixed;
+      top: 10px;
+      right: 12px;
+      z-index: 150;
+      background: rgba(20,20,20,0.72);
+      color: #FFF;
+      border: 1px solid rgba(255,255,255,0.25);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    /* FORMATAÇÃO ORIGINAL (DOCX HTML ISOLADO / PDF CANVAS) */
+    .orig-mode-wrap {
+      background: #FFFFFF;
+      color: #111111;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px 24px;
+      margin-bottom: 18px;
+      font-family: "Times New Roman", Times, Georgia, serif;
+    }
+    .orig-mode-wrap table {
+      border-collapse: collapse;
+      max-width: 100%;
+      margin: 10px 0;
+    }
+    .orig-mode-wrap td, .orig-mode-wrap th {
+      border: 1px solid #888;
+      padding: 4px 8px;
+    }
+    .orig-pdf-canvas {
+      display: block;
+      width: 100%;
+      max-width: 820px;
+      margin: 0 auto 18px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #FFF;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+    }
+    .orig-ref-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 8px 12px;
+      margin-bottom: 14px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 12px;
+    }
+
+    /* ANEXOS DE IMAGEM POR BLOCO */
+    .block-media-bar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 6px 0 12px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 11.5px;
+    }
+    .block-media-thumbs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .block-thumb-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      border: 2px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      cursor: pointer;
+      background: #000;
+    }
+    .block-thumb-wrap.active-tv {
+      border-color: var(--timer-green);
+      box-shadow: 0 0 0 2px rgba(46,125,79,0.28);
+    }
+    .block-thumb-wrap img {
+      height: 44px;
+      width: auto;
+      display: block;
+    }
+    .block-thumb-del {
+      position: absolute;
+      top: 0;
+      right: 0;
+      background: rgba(0,0,0,0.72);
+      color: #FFF;
+      border: none;
+      font-size: 10px;
+      line-height: 1;
+      padding: 2px 4px;
+      cursor: pointer;
+    }
+
+    /* MODO TV (SOMENTE IMAGENS, SEM TEXTO NEM CRONÔMETRO) */
+    body.tv-only-mode {
+      background: #000000 !important;
+      color: #FFFFFF !important;
+      overflow: hidden;
+    }
+    body.tv-only-mode header,
+    body.tv-only-mode .anchor-bar,
+    body.tv-only-mode .workspace,
+    body.tv-only-mode footer,
+    body.tv-only-mode .modal-backdrop,
+    body.tv-only-mode .bible-drawer-backdrop { display: none !important; }
+    .tv-stage {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: #000000;
+      align-items: center;
+      justify-content: center;
+      z-index: 300;
+    }
+    body.tv-only-mode .tv-stage { display: flex; }
+    .tv-stage img {
+      max-width: 100vw;
+      max-height: 100vh;
+      object-fit: contain;
+      display: block;
+    }
+    .tv-idle-hint {
+      color: rgba(255,255,255,0.35);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 15px;
+      letter-spacing: 0.5px;
+    }
+
+  </style>
+</head>
+<body>
+  <button class="focus-exit-btn" onclick="toggleFocusMode()">✕ Sair do Foco</button>
+  <div class="tv-stage" id="tvStage">
+    <img id="tvStageImg" src="" alt="" style="display:none;" />
+    <div class="tv-idle-hint" id="tvIdleHint">EXPOSITIO • Aguardando imagem do púlpito</div>
+  </div>
+
+  <header>
+    <button class="brand-btn" onclick="openModal('catalog')">
+      <span>📖</span>
+      <span>
+        EXPOSITIO
+        <span class="brand-sub" id="headerBookSub">Acervo & Nuvem</span>
+      </span>
+    </button>
+
+    <div class="timer-box" id="timerBox">
+      <div>
+        <div class="timer-display" id="timerDisplay">00:00:00</div>
+        <div style="display:flex;align-items:center;gap:6px;margin-top:2px;">
+          <div class="timer-bar-wrap"><div class="timer-bar" id="timerBar"></div></div>
+          <span class="timer-target" id="timerTargetLabel" onclick="changeTargetMinutes()" title="Clique para alterar o tempo alvo">/ 40 min</span>
+        </div>
+      </div>
+      <button class="btn btn-timer-go" id="btnStartPause" onclick="toggleTimer()">▶ Iniciar</button>
+      <button class="btn" onclick="resetTimer()" title="Zerar cronômetro">↺</button>
+    </div>
+
+    <div class="controls">
+      <button class="btn" onclick="openBibleDrawer()" title="Abrir Bíblia Interativa">✝ Bíblia</button>
+      <button class="btn" onclick="openEditorForCurrent()" title="Editar este sermão">✏️ Editar</button>
+      <button class="btn btn-active" id="btnFmtMode" onclick="toggleFormatMode()" title="Alternar entre Formatação Padrão e Original (DOCX/PDF)">📄 Padrão</button>
+      <button class="btn" onclick="openTvProjectionWindow()" title="Abrir janela/tela limpa só de imagens para a TV">📺 TV</button>
+      <button class="btn" onclick="toggleFocusMode()" title="Modo Foco (oculta barras)">🎯 Foco</button>
+      <button class="btn btn-active" id="btnViewMode" onclick="toggleViewMode()" title="Alternar entre Páginas Horizontais e Rolagem">📖 Páginas</button>
+      <button class="btn" onclick="adjustFont(-2)" title="Diminuir fonte">A-</button>
+      <button class="btn" onclick="adjustFont(2)" title="Aumentar fonte">A+</button>
+      <button class="btn" id="btnWakeLock" onclick="toggleWakeLock()" title="Manter tela sempre acesa">🔒 Tela</button>
+      <button class="btn" onclick="cycleTheme()" title="Alternar tema: Sépia / Claro / Noturno">☀️</button>
+      <button class="btn" id="btnPulpit" onclick="togglePulpitMode()" title="Modo Púlpito">⛶</button>
+    </div>
+  </header>
+
+  <!-- BARRA FIXA SUPERIOR: TEMA, FRASE DE LIGAÇÃO E PONTOS -->
+  <div class="anchor-bar" id="sermonAnchorBar">
+    <div class="anchor-top-row">
+      <div><span class="anchor-label">Tema:</span><span class="anchor-theme" id="anchorTheme">—</span></div>
+      <div id="anchorLinkWrap" style="display:none;"><span class="anchor-label">Ligação:</span><span class="anchor-link-phrase" id="anchorLinkPhrase"></span></div>
+    </div>
+    <div class="anchor-points" id="anchorPoints"></div>
+  </div>
+
+  <div class="workspace">
+    <aside class="outline-sidebar" id="outlineSidebar"></aside>
+
+    <main class="reader mode-paged" id="readerScroll" onscroll="updateScrollProgress()">
+      <div class="page-tap-zone page-tap-left" onclick="turnPage(-1)" title="Página Anterior">‹</div>
+      <div class="page-tap-zone page-tap-right" onclick="turnPage(1)" title="Próxima Página">›</div>
+      <div class="reader-viewport" id="readerViewport">
+        <div class="reader-inner" id="readerContent"></div>
+      </div>
+    </main>
+  </div>
+
+  <footer>
+    <span id="footerStatus">Página 1 de 1</span>
+    <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+    <div style="display:flex;gap:6px;">
+      <button class="btn" id="btnPrevNav" onclick="navStep(-1)">‹ Anterior</button>
+      <button class="btn" id="btnNextNav" onclick="navStep(1)">Próxima ›</button>
+    </div>
+  </footer>
+
+  <!-- MODAL ACERVO / IMPORTAR / DRIVE / ONEDRIVE -->
+  <div class="modal-backdrop" id="modalBackdrop" onclick="if(event.target===this) closeModal()">
+    <div class="modal">
+      <div class="modal-header">
+        <strong>📖 EXPOSITIO — Biblioteca & Nuvem</strong>
+        <button class="btn" onclick="closeModal()">✕ Fechar</button>
+      </div>
+      <div class="tabs">
+        <button class="btn btn-active" id="tabBtn-catalog" onclick="switchTab('catalog')">📚 Acervo Canônico</button>
+        <button class="btn" id="tabBtn-import" onclick="switchTab('import')">⬆️ Importar DOCX / PDF</button>
+        <button class="btn" id="tabBtn-onedrive" onclick="switchTab('onedrive')">☁️ OneDrive</button>
+        <button class="btn" id="tabBtn-drive" onclick="switchTab('drive')">☁️ Google Drive</button>
+        <button class="btn" id="tabBtn-backup" onclick="switchTab('backup')">💾 Backup</button>
+      </div>
+      <div class="modal-body">
+
+        <!-- TAB 1: CATALOGO -->
+        <div id="tab-catalog">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:12px;color:var(--text-muted);">Clique para abrir ou use ✏️ para editar.</span>
+            <button class="btn btn-primary" onclick="openEditorNew()">➕ Novo Sermão</button>
+          </div>
+          <div class="form-row">
+            <input type="text" id="searchCatalog" placeholder="Buscar por título, série ou referência..." oninput="renderCatalog()" />
+            <select id="filterTestament" onchange="renderCatalog()">
+              <option value="ALL">Todos os Livros (Gênesis → Apocalipse)</option>
+              <option value="AT">Antigo Testamento (01–39)</option>
+              <option value="NT">Novo Testamento (40–66)</option>
+            </select>
+          </div>
+          <div id="catalogList"></div>
+        </div>
+
+        <!-- TAB 2: IMPORTAR -->
+        <div id="tab-import" style="display:none;">
+          <div style="margin-bottom:12px;padding:12px;border:2px dashed var(--border);border-radius:12px;text-align:center;">
+            <p style="margin-bottom:8px;font-weight:600;font-size:13px;">Selecione <strong>um ou vários arquivos</strong> (.DOCX, .PDF, .TXT) ou uma <strong>pasta inteira</strong></p>
+            <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+              <label class="btn" style="margin:0;cursor:pointer;">
+                📄 Selecionar Arquivo(s)
+                <input type="file" id="fileInput" accept=".docx,.pdf,.txt" multiple onchange="handleFileUpload(event)" style="display:none;" />
+              </label>
+              <label class="btn" style="margin:0;cursor:pointer;">
+                📁 Selecionar Pasta / Série
+                <input type="file" id="folderInput" webkitdirectory directory multiple onchange="handleFileUpload(event)" style="display:none;" />
+              </label>
+            </div>
+            <p id="importStatus" style="font-size:12px;color:var(--text-muted);margin-top:8px;"></p>
+          </div>
+
+          <div class="form-row">
+            <div>
+              <label>Tema / Título Principal</label>
+              <input type="text" id="impTitle" placeholder="Ex.: O Senhor Cumpre Suas Promessas" />
+            </div>
+            <div>
+              <label>Série (opcional)</label>
+              <input type="text" id="impSeries" placeholder="Ex.: Exposição em Lucas" />
+            </div>
+          </div>
+
+          <div style="margin-bottom:10px;">
+            <label>Frase de Ligação / Transição (fica fixa no topo junto aos pontos)</label>
+            <input type="text" id="impLinkPhrase" placeholder="Ex.: Neste texto, vemos duas certezas que sustentam a nossa fé:" />
+          </div>
+
+          <div class="form-row">
+            <div>
+              <label>Livro Bíblico (Ordem Canônica)</label>
+              <select id="impBook"></select>
+            </div>
+            <div>
+              <label>Referência (Cap. e Vers.)</label>
+              <input type="text" id="impRef" placeholder="Ex.: 1:26-38" />
+            </div>
+          </div>
+
+          <div style="margin-bottom:10px;">
+            <label>Conteúdo Extraído (revisável)</label>
+            <textarea id="impText" rows="7" placeholder="Cole aqui ou carregue um arquivo DOCX/PDF acima..."></textarea>
+          </div>
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn" onclick="saveImportedSermon(false)">💾 Apenas Salvar no Acervo</button>
+            <button class="btn btn-primary" onclick="saveImportedSermon(true)">📖 Salvar e Abrir Agora</button>
+          </div>
+        </div>
+
+        <!-- TAB 3: ONEDRIVE (MICROSOFT) -->
+        <div id="tab-onedrive" style="display:none;">
+          <p style="font-size:12.5px;color:var(--text-muted);margin-bottom:10px;">
+            Conecte sua conta <strong>Microsoft OneDrive</strong> para pesquisar e importar seus sermões (<code>.docx</code> e <code>.pdf</code>) direto da nuvem.
+          </p>
+          <div style="margin-bottom:10px;">
+            <label>Microsoft Application (Client) ID (Azure / Entra)</label>
+            <input type="text" id="oneDriveClientId" placeholder="Cole aqui o ID do aplicativo (ex.: 12345678-abcd-...)" />
+          </div>
+          <div class="form-row" style="margin-bottom:10px;">
+            <input type="text" id="oneDriveSearch" placeholder="Pesquisar pasta ou nome do arquivo (ex.: Lucas)..." />
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-primary" onclick="connectOneDrive()">☁️ Conectar OneDrive</button>
+              <button class="btn" onclick="searchOneDriveFiles()">🔍 Buscar</button>
+            </div>
+          </div>
+          <div id="oneDriveStatus" style="font-size:12.5px;color:var(--text-muted);margin-bottom:10px;"></div>
+          <div id="oneDriveFilesList"></div>
+        </div>
+
+        <!-- TAB 4: GOOGLE DRIVE -->
+        <div id="tab-drive" style="display:none;">
+          <p style="font-size:12.5px;color:var(--text-muted);margin-bottom:10px;">
+            Conecte sua conta do <strong>Google Drive</strong> para listar e importar seus arquivos <code>.docx</code> e <code>.pdf</code>.
+          </p>
+          <div style="margin-bottom:10px;">
+            <label>Google OAuth Client ID</label>
+            <input type="text" id="driveClientId" placeholder="Cole aqui seu ...apps.googleusercontent.com" />
+          </div>
+          <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
+            <button class="btn btn-primary" onclick="connectGoogleDrive()">☁️ Conectar Google Drive</button>
+            <button class="btn" onclick="syncUploadAcervo()">⬆️ Enviar Acervo</button>
+            <button class="btn" onclick="syncDownloadAcervo()">⬇️ Baixar Acervo</button>
+            <button class="btn" onclick="listDriveFiles()">🔄 Listar DOCX/PDF</button>
+          </div>
+          <div id="driveStatus" style="font-size:12.5px;color:var(--text-muted);margin-bottom:10px;"></div>
+          <div id="driveFilesList"></div>
+        </div>
+
+        <!-- TAB 5: BACKUP -->
+        <div id="tab-backup" style="display:none;">
+          <p style="font-size:13px;color:var(--text-muted);margin-bottom:14px;">
+            Exporte ou restaure todo o seu acervo entre computador, tablet e celular.
+          </p>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button class="btn btn-primary" onclick="exportBackup()">⬇️ Baixar Backup (.json)</button>
+            <button class="btn" onclick="exportSermonImages()">🖼️ Baixar Imagens do Sermão</button>
+            <label class="btn" style="margin:0;cursor:pointer;">
+              ⬆️ Restaurar Backup (.json)
+              <input type="file" accept=".json" style="display:none;" onchange="importBackup(event)" />
+            </label>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL EDITOR DE SERMÃO -->
+  <div class="modal-backdrop" id="editorBackdrop" onclick="if(event.target===this) closeEditor()">
+    <div class="modal" style="max-width:880px;max-height:92dvh;">
+      <div class="modal-header">
+        <strong id="editorModalTitle">✏️ Editar Exposição</strong>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-primary" onclick="saveEditorSermon()">💾 Salvar Alterações</button>
+          <button class="btn" onclick="closeEditor()">✕ Cancelar</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="editId" />
+        <div class="form-row">
+          <div>
+            <label>Tema / Título Principal (fica fixo no topo)</label>
+            <input type="text" id="editTitle" placeholder="Título do sermão..." />
+          </div>
+          <div>
+            <label>Série (opcional)</label>
+            <input type="text" id="editSeries" placeholder="Ex.: Exposição em Lucas" />
+          </div>
+        </div>
+        <div style="margin-bottom:10px;">
+          <label>Frase de Ligação / Transição (fica fixa no topo junto aos pontos)</label>
+          <input type="text" id="editLinkPhrase" placeholder="Ex.: Neste texto, Deus nos mostra duas razões para confiar..." />
+        </div>
+        <div class="form-row">
+          <div>
+            <label>Livro Bíblico (Ordem Canônica)</label>
+            <select id="editBook"></select>
+          </div>
+          <div>
+            <label>Referência (Cap. e Vers.)</label>
+            <input type="text" id="editRef" placeholder="Ex.: 1:26-38" />
+          </div>
+        </div>
+
+        <div style="margin-bottom:8px;">
+          <label>Atalhos de formatação (modelo Word — insere no cursor):</label>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:4px;">
+            <button type="button" class="btn" onclick="insertEditorSnippet('\nINTRODUÇÃO\n')">+ Seção (16pt)</button>
+            <button type="button" class="btn" onclick="insertEditorSnippet('\n1. TÍTULO DO PONTO\n')">+ Ponto (14pt)</button>
+            <button type="button" class="btn" onclick="insertEditorSnippet('\nA. SUBPONTO OU APLICAÇÃO\n')">+ Subponto (12pt)</button>
+            <button type="button" class="btn" onclick="insertEditorSnippet('\n[DESTAQUE] Frase de transição ou impacto aqui...\n')">+ Destaque</button>
+            <button type="button" class="btn" onclick="insertEditorSnippet('\n[EXPOSTO] (Lc 1:26) Texto bíblico exposto aqui...\n')">+ Texto Exposto (4cm)</button>
+            <button type="button" class="btn" onclick="insertEditorSnippet('\n[APOIO] &quot;Citação ou texto de apoio aqui...&quot; — Autor\n')">+ Citação/Apoio (2cm)</button>
+          </div>
+        </div>
+
+        <div>
+          <label>Conteúdo da Exposição</label>
+          <textarea id="editText" rows="14" style="line-height:1.55;font-size:14.5px;font-family:'Times New Roman',serif;" placeholder="Escreva ou edite o esboço do sermão aqui..."></textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAINEL BÍBLIA INTERATIVA -->
+  <div class="bible-drawer-backdrop" id="bibleBackdrop" onclick="if(event.target===this) closeBibleDrawer()">
+    <div class="bible-drawer">
+      <div class="bible-drawer-header">
+        <strong>✝ Bíblia Interativa <span id="bibleCacheBadge" style="font-size:11px;font-weight:500;color:var(--text-muted);"></span></strong>
+        <button class="btn" onclick="closeBibleDrawer()">✕ Fechar</button>
+      </div>
+      <div class="bible-drawer-controls">
+        <select id="bibleBookSelect" onchange="onBibleBookChange()"></select>
+        <select id="bibleChapterSelect" onchange="loadBibleChapter()"></select>
+        <button class="btn btn-primary" onclick="loadBibleChapter()">Abrir</button>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 14px;background:var(--bg-card);border-bottom:1px solid var(--border);font-size:12px;gap:8px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span style="color:var(--text-muted);">Versão:</span>
+          <select id="bibleVersionSelect" onchange="loadBibleChapter()" style="width:auto;padding:4px 8px;font-size:12px;">
+            <option value="ARA">ARA (Almeida Rev. e Atualizada)</option>
+            <option value="NAA">NAA (Nova Almeida Atualizada)</option>
+            <option value="NVIPT">NVI (Nova Versão Internacional)</option>
+            <option value="ACF">ACF (Almeida Corrigida Fiel)</option>
+          </select>
+        </div>
+        <a id="extBibleCom" href="#" target="_blank" rel="noopener" style="color:var(--accent);font-weight:600;text-decoration:none;">Bible.com ↗</a>
+      </div>
+      <div class="bible-drawer-body" id="bibleContent">
+        <p style="color:var(--text-muted);font-family:sans-serif;font-size:14px;">Selecione um livro e capítulo acima ou clique em qualquer referência bíblica no esboço.</p>
+      </div>
+      <div class="bible-drawer-footer">
+        <button class="btn" onclick="stepBibleChapter(-1)">‹ Cap. Anterior</button>
+        <span id="bibleFooterRef">—</span>
+        <button class="btn" onclick="stepBibleChapter(1)">Próx. Cap. ›</button>
+      </div>
+    </div>
+  </div>
+
+  <input type="file" id="blockImageInput" accept="image/*" style="display:none;" onchange="handleBlockImageUpload(event)" />
+  <script>
+    // ====== 66 LIVROS DA BÍBLIA EM ORDEM CANÔNICA ======
+    const BIBLE_BOOKS = [
+      { id: 1, name: "Gênesis", abbr: "Gn", test: "AT", ch: 50, api: "Genesis", yv: "GEN" },
+      { id: 2, name: "Êxodo", abbr: "Êx", test: "AT", ch: 40, api: "Exodus", yv: "EXO" },
+      { id: 3, name: "Levítico", abbr: "Lv", test: "AT", ch: 27, api: "Leviticus", yv: "LEV" },
+      { id: 4, name: "Números", abbr: "Nm", test: "AT", ch: 36, api: "Numbers", yv: "NUM" },
+      { id: 5, name: "Deuteronômio", abbr: "Dt", test: "AT", ch: 34, api: "Deuteronomy", yv: "DEU" },
+      { id: 6, name: "Josué", abbr: "Js", test: "AT", ch: 24, api: "Joshua", yv: "JOS" },
+      { id: 7, name: "Juízes", abbr: "Jz", test: "AT", ch: 21, api: "Judges", yv: "JDG" },
+      { id: 8, name: "Rute", abbr: "Rt", test: "AT", ch: 4, api: "Ruth", yv: "RUT" },
+      { id: 9, name: "1 Samuel", abbr: "1Sm", test: "AT", ch: 31, api: "1 Samuel", yv: "1SA" },
+      { id: 10, name: "2 Samuel", abbr: "2Sm", test: "AT", ch: 24, api: "2 Samuel", yv: "2SA" },
+      { id: 11, name: "1 Reis", abbr: "1Rs", test: "AT", ch: 22, api: "1 Kings", yv: "1KI" },
+      { id: 12, name: "2 Reis", abbr: "2Rs", test: "AT", ch: 25, api: "2 Kings", yv: "2KI" },
+      { id: 13, name: "1 Crônicas", abbr: "1Cr", test: "AT", ch: 29, api: "1 Chronicles", yv: "1CH" },
+      { id: 14, name: "2 Crônicas", abbr: "2Cr", test: "AT", ch: 36, api: "2 Chronicles", yv: "2CH" },
+      { id: 15, name: "Esdras", abbr: "Ed", test: "AT", ch: 10, api: "Ezra", yv: "EZR" },
+      { id: 16, name: "Neemias", abbr: "Ne", test: "AT", ch: 13, api: "Nehemiah", yv: "NEH" },
+      { id: 17, name: "Ester", abbr: "Et", test: "AT", ch: 10, api: "Esther", yv: "EST" },
+      { id: 18, name: "Jó", abbr: "Jó", test: "AT", ch: 42, api: "Job", yv: "JOB" },
+      { id: 19, name: "Salmos", abbr: "Sl", test: "AT", ch: 150, api: "Psalms", yv: "PSA" },
+      { id: 20, name: "Provérbios", abbr: "Pv", test: "AT", ch: 31, api: "Proverbs", yv: "PRO" },
+      { id: 21, name: "Eclesiastes", abbr: "Ec", test: "AT", ch: 12, api: "Ecclesiastes", yv: "ECC" },
+      { id: 22, name: "Cantares", abbr: "Ct", test: "AT", ch: 8, api: "Song of Solomon", yv: "SNG" },
+      { id: 23, name: "Isaías", abbr: "Is", test: "AT", ch: 66, api: "Isaiah", yv: "ISA" },
+      { id: 24, name: "Jeremias", abbr: "Jr", test: "AT", ch: 52, api: "Jeremiah", yv: "JER" },
+      { id: 25, name: "Lamentações", abbr: "Lm", test: "AT", ch: 5, api: "Lamentations", yv: "LAM" },
+      { id: 26, name: "Ezequiel", abbr: "Ez", test: "AT", ch: 48, api: "Ezekiel", yv: "EZK" },
+      { id: 27, name: "Daniel", abbr: "Dn", test: "AT", ch: 12, api: "Daniel", yv: "DAN" },
+      { id: 28, name: "Oséias", abbr: "Os", test: "AT", ch: 14, api: "Hosea", yv: "HOS" },
+      { id: 29, name: "Joel", abbr: "Jl", test: "AT", ch: 3, api: "Joel", yv: "JOL" },
+      { id: 30, name: "Amós", abbr: "Am", test: "AT", ch: 9, api: "Amos", yv: "AMO" },
+      { id: 31, name: "Obadias", abbr: "Ob", test: "AT", ch: 1, api: "Obadiah", yv: "OBA" },
+      { id: 32, name: "Jonas", abbr: "Jn", test: "AT", ch: 4, api: "Jonah", yv: "JON" },
+      { id: 33, name: "Miquéias", abbr: "Mq", test: "AT", ch: 7, api: "Micah", yv: "MIC" },
+      { id: 34, name: "Naum", abbr: "Na", test: "AT", ch: 3, api: "Nahum", yv: "NAM" },
+      { id: 35, name: "Habacuque", abbr: "Hc", test: "AT", ch: 3, api: "Habakkuk", yv: "HAB" },
+      { id: 36, name: "Sofonias", abbr: "Sf", test: "AT", ch: 3, api: "Zephaniah", yv: "ZEP" },
+      { id: 37, name: "Ageu", abbr: "Ag", test: "AT", ch: 2, api: "Haggai", yv: "HAG" },
+      { id: 38, name: "Zacarias", abbr: "Zc", test: "AT", ch: 14, api: "Zechariah", yv: "ZEC" },
+      { id: 39, name: "Malaquias", abbr: "Ml", test: "AT", ch: 4, api: "Malachi", yv: "MAL" },
+      { id: 40, name: "Mateus", abbr: "Mt", test: "NT", ch: 28, api: "Matthew", yv: "MAT" },
+      { id: 41, name: "Marcos", abbr: "Mc", test: "NT", ch: 16, api: "Mark", yv: "MRK" },
+      { id: 42, name: "Lucas", abbr: "Lc", test: "NT", ch: 24, api: "Luke", yv: "LUK" },
+      { id: 43, name: "João", abbr: "Jo", test: "NT", ch: 21, api: "John", yv: "JHN" },
+      { id: 44, name: "Atos", abbr: "At", test: "NT", ch: 28, api: "Acts", yv: "ACT" },
+      { id: 45, name: "Romanos", abbr: "Rm", test: "NT", ch: 16, api: "Romans", yv: "ROM" },
+      { id: 46, name: "1 Coríntios", abbr: "1Co", test: "NT", ch: 16, api: "1 Corinthians", yv: "1CO" },
+      { id: 47, name: "2 Coríntios", abbr: "2Co", test: "NT", ch: 13, api: "2 Corinthians", yv: "2CO" },
+      { id: 48, name: "Gálatas", abbr: "Gl", test: "NT", ch: 6, api: "Galatians", yv: "GAL" },
+      { id: 49, name: "Efésios", abbr: "Ef", test: "NT", ch: 6, api: "Ephesians", yv: "EPH" },
+      { id: 50, name: "Filipenses", abbr: "Fp", test: "NT", ch: 4, api: "Philippians", yv: "PHP" },
+      { id: 51, name: "Colossenses", abbr: "Cl", test: "NT", ch: 4, api: "Colossians", yv: "COL" },
+      { id: 52, name: "1 Tessalonicenses", abbr: "1Ts", test: "NT", ch: 5, api: "1 Thessalonians", yv: "1TH" },
+      { id: 53, name: "2 Tessalonicenses", abbr: "2Ts", test: "NT", ch: 3, api: "2 Thessalonians", yv: "2TH" },
+      { id: 54, name: "1 Timóteo", abbr: "1Tm", test: "NT", ch: 6, api: "1 Timothy", yv: "1TI" },
+      { id: 55, name: "2 Timóteo", abbr: "2Tm", test: "NT", ch: 4, api: "2 Timothy", yv: "2TI" },
+      { id: 56, name: "Tito", abbr: "Tt", test: "NT", ch: 3, api: "Titus", yv: "TIT" },
+      { id: 57, name: "Filemom", abbr: "Fm", test: "NT", ch: 1, api: "Philemon", yv: "PHM" },
+      { id: 58, name: "Hebreus", abbr: "Hb", test: "NT", ch: 13, api: "Hebrews", yv: "HEB" },
+      { id: 59, name: "Tiago", abbr: "Tg", test: "NT", ch: 5, api: "James", yv: "JAS" },
+      { id: 60, name: "1 Pedro", abbr: "1Pe", test: "NT", ch: 5, api: "1 Peter", yv: "1PE" },
+      { id: 61, name: "2 Pedro", abbr: "2Pe", test: "NT", ch: 3, api: "2 Peter", yv: "2PE" },
+      { id: 62, name: "1 João", abbr: "1Jo", test: "NT", ch: 5, api: "1 John", yv: "1JN" },
+      { id: 63, name: "2 João", abbr: "2Jo", test: "NT", ch: 1, api: "2 John", yv: "2JN" },
+      { id: 64, name: "3 João", abbr: "3Jo", test: "NT", ch: 1, api: "3 John", yv: "3JN" },
+      { id: 65, name: "Judas", abbr: "Jd", test: "NT", ch: 1, api: "Jude", yv: "JUD" },
+      { id: 66, name: "Apocalipse", abbr: "Ap", test: "NT", ch: 22, api: "Revelation", yv: "REV" }
+    ];
+
+    const SAMPLE_SERMON = {
+      id: "sample-lucas-1",
+      title: "O SENHOR CUMPRE SUAS PROMESSAS",
+      series: "Lucas • O Evangelho da Graça",
+      linkPhrase: "Neste anúncio a Maria, vemos três razões inabaláveis para confiar na fidelidade de Deus:",
+      bookId: 42,
+      ref: "1:26-38",
+      rawText: `INTRODUÇÃO
+Deus não espera os palácios de Roma ou Jerusalém para inaugurar a redenção; Ele entra na história pela porta da humildade, cumprindo cada promessa feita desde o Éden.
+[DESTAQUE] Neste anúncio a Maria, vemos três razões inabaláveis para confiar na fidelidade de Deus.
+
+1. ELE PROVÊ UM SALVADOR PELA SUA GRAÇA (vv. 26–33)
+A. A ESCOLHA DA VIRGEM DESPOSADA E A VERDADE SOBRE MARIA (vv. 26–30)
+[EXPOSTO] (Lc 1:26-27) No sexto mês, foi o anjo Gabriel enviado, da parte de Deus, para uma cidade da Galileia, chamada Nazaré, a uma virgem desposada com certo homem da casa de Davi, cujo nome era José; a virgem chamava-se Maria.
+Nazaré era uma vila insignificante, mas o propósito eterno de Deus alcança os lugares esquecidos pelos homens. Maria não é fonte de graça, mas alvo da graça soberana de Deus.
+[APOIO] "A graça de Deus não encontra o homem digno, ela o torna digno." — Agostinho de Hipona
+B. A IDENTIDADE E O TRONO DO MESSIAS (vv. 31–33)
+[EXPOSTO] (Lc 1:32) Este será grande e será chamado Filho do Altíssimo; Deus, o Senhor, lhe dará o trono de Davi, seu pai.
+O reino de Cristo não é temporário nem político; é eterno, justo e inabalável.
+
+2. ELE OPERA PELO SEU PODER SOBRENATURAL (vv. 34–37)
+A. A OBRA EXCLUSIVA DO ESPÍRITO SANTO (v. 35)
+[EXPOSTO] (Lc 1:35) Descerá sobre ti o Espírito Santo, e o poder do Altíssimo te envolverá com a sua sombra; por isso, também o ente santo que há de nascer será chamado Filho de Deus.
+A encarnação não é fruto do esforço humano, mas milagre exclusivo da soberania divina.
+[DESTAQUE] Porque para Deus não haverá impossíveis em todas as suas promessas (Lc 1:37).
+
+3. ELE CHAMA SEU POVO À SUBMISSÃO DA FÉ (v. 38)
+A. A RESPOSTA DE OBEDIÊNCIA CONFIANTE
+[EXPOSTO] (Lc 1:38) Então, disse Maria: Aqui está a serva do Senhor; que se cumpra em mim conforme a tua palavra.
+A verdadeira fé não exige compreender todos os detalhes antes de obedecer; ela descansa no caráter de quem prometeu.
+
+CONCLUSÃO FINAL
+Confie no Deus que cumpre suas promessas. Olhe para Cristo, o Salvador prometido, e responda hoje à Sua Palavra com humildade e obediência.`
+    };
+
+    // ====== ESTADO ======
+    let sermons = JSON.parse(localStorage.getItem('expositio_sermons') || 'null') || [SAMPLE_SERMON];
+    let currentSermonId = localStorage.getItem('expositio_current') || sermons[0].id;
+    let currentTheme = localStorage.getItem('expositio_theme') || 'sepia';
+    let fontSize = parseInt(localStorage.getItem('expositio_font') || '18', 10);
+    let viewMode = localStorage.getItem('expositio_viewmode') || 'paged'; // 'paged' | 'scroll'
+    let sectionsList = [];
+    let activeSectionIdx = 0;
+
+    // Paginação Horizontal
+    let currentPage = 0;
+    let totalPages = 1;
+    const PAGE_GAP = 48;
+
+    // Timer
+    let timerSeconds = 0;
+    let timerInterval = null;
+    let targetMinutes = parseInt(localStorage.getItem('expositio_target') || '40', 10);
+
+    // Wake Lock
+    let wakeLock = null;
+
+    // Google Drive & OneDrive
+    let driveAccessToken = null;
+    let oneDriveToken = null;
+    let msalInstance = null;
+
+    // ====== INICIALIZAÇÃO ======
+    function init() {
+      applyTheme(currentTheme);
+      document.documentElement.style.setProperty('--font-size', fontSize + 'px');
+      document.getElementById('timerTargetLabel').textContent = `/ ${targetMinutes} min`;
+
+      const sel = document.getElementById('impBook');
+      const editSel = document.getElementById('editBook');
+      const bibleSel = document.getElementById('bibleBookSelect');
+      BIBLE_BOOKS.forEach(b => {
+        const label = `${String(b.id).padStart(2,'0')} - ${b.name} (${b.test})`;
+        const opt1 = document.createElement('option');
+        opt1.value = b.id; opt1.textContent = label; sel.appendChild(opt1);
+        const opt2 = document.createElement('option');
+        opt2.value = b.id; opt2.textContent = label; editSel.appendChild(opt2);
+        const opt3 = document.createElement('option');
+        opt3.value = b.id; opt3.textContent = `${String(b.id).padStart(2,'0')} - ${b.name}`; bibleSel.appendChild(opt3);
+      });
+      onBibleBookChange();
+
+      const savedDrive = localStorage.getItem('expositio_drive_client') || '504801022265-okqf6am2dlseu1gttpi5hg02f9lbbqr7.apps.googleusercontent.com';
+      localStorage.setItem('expositio_drive_client', savedDrive);
+      document.getElementById('driveClientId').value = savedDrive;
+
+      const savedOD = localStorage.getItem('expositio_onedrive_client');
+      if (savedOD) document.getElementById('oneDriveClientId').value = savedOD;
+
+      if (window.pdfjsLib) {
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      }
+
+      applyViewMode(viewMode);
+      setupSwipeAndKeyboard();
+      window.addEventListener('resize', () => {
+        if (viewMode === 'paged') recalcPages(true);
+      });
+
+      loadSermon(currentSermonId);
+      renderCatalog();
+    }
+
+    // ====== PARSER INTELIGENTE (MODELO WORD DO PASTOR) ======
+    function parseSermonText(raw) {
+      const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const blocks = [];
+      const bibleRefRegex = /\b(Gênesis|Êxodo|Levítico|Números|Deuteronômio|Josué|Juízes|Rute|1\s?Samuel|2\s?Samuel|1\s?Reis|2\s?Reis|1\s?Crônicas|2\s?Crônicas|Esdras|Neemias|Ester|Jó|Salmos?|Provérbios|Eclesiastes|Cantares|Isaías|Jeremias|Lamentações|Ezequiel|Daniel|Oséias|Joel|Amós|Obadias|Jonas|Miquéias|Naum|Habacuque|Sofonias|Ageu|Zacarias|Malaquias|Mateus|Marcos|Lucas|João|Atos|Romanos|1\s?Coríntios|2\s?Coríntios|Gálatas|Efésios|Filipenses|Colossenses|1\s?Tessalonicenses|2\s?Tessalonicenses|1\s?Timóteo|2\s?Timóteo|Tito|Filemom|Hebreus|Tiago|1\s?Pedro|2\s?Pedro|1\s?João|2\s?João|3\s?João|Judas|Apocalipse|Gn|Êx|Lv|Nm|Dt|Js|Jz|Rt|Sl|Pv|Is|Jr|Ez|Dn|Mt|Mc|Lc|Jo|At|Rm|1Co|2Co|Gl|Ef|Fp|Cl|Hb|Tg|Ap)\s+\d+[:\.]\d+/i;
+
+      lines.forEach((line, idx) => {
+        if (/^\[EXPOSTO\]/i.test(line)) {
+          blocks.push({ type: 'bible-main', text: line.replace(/^\[EXPOSTO\]\s*/i, '') });
+        } else if (/^\[APOIO\]/i.test(line)) {
+          blocks.push({ type: 'support', text: line.replace(/^\[APOIO\]\s*/i, '') });
+        } else if (/^\[DESTAQUE\]/i.test(line) || /^>\s+/.test(line) || /^(Transição|Frase de impacto|Destaque):/i.test(line)) {
+          blocks.push({ type: 'highlight', text: line.replace(/^(\[DESTAQUE\]|>)\s*/i, '') });
+        } else if (/^(INTRODUÇÃO|ELUCIDAÇÃO|TEMA|CONCLUSÃO(\s+FINAL)?|APLICAÇÃO(\s+FINAL)?|PROPOSIÇÃO)\b/i.test(line) && line.length < 110) {
+          blocks.push({ type: 'major', text: line, id: 'sec-' + idx });
+        } else if (/^(I|II|III|IV|V|VI|VII|VIII|IX|X)\.\s+/.test(line) || (/^\d+\.\s+/.test(line) && line.length < 130)) {
+          blocks.push({ type: 'point', text: line, id: 'sec-' + idx });
+        } else if (/^[A-H]\.\s+/.test(line) || (/^[a-h]\)\s+/.test(line) && line.length < 130) || (/^APLICAÇ(ÃO|ÕES)/i.test(line) && line.length < 110)) {
+          blocks.push({ type: 'subpoint', text: line, id: 'sec-' + idx });
+        } else if (/^\((Gn|Êx|Lv|Nm|Dt|Js|Jz|Rt|Sl|Pv|Is|Jr|Ez|Dn|Mt|Mc|Lc|Jo|At|Rm|1Co|2Co|Gl|Ef|Fp|Cl|Hb|Tg|Ap|[1-3]?\s?[A-ZÁÉÍÓÚ][a-zçãõéêíóú]+)\s+\d+[:\.]\d+/.test(line) || (bibleRefRegex.test(line) && line.length < 440 && !line.includes('—'))) {
+          blocks.push({ type: 'bible-main', text: line });
+        } else if ((line.startsWith('"') || line.startsWith('“')) && (line.includes('—') || line.includes('–') || line.endsWith('"') || line.endsWith('”'))) {
+          blocks.push({ type: 'support', text: line });
+        } else {
+          blocks.push({ type: 'p', text: line });
+        }
+      });
+      return blocks;
+    }
+
+    function loadSermon(id) {
+      const s = sermons.find(x => x.id === id) || sermons[0];
+      if (!s) return;
+      currentSermonId = s.id;
+      localStorage.setItem('expositio_current', s.id);
+
+      const book = BIBLE_BOOKS.find(b => b.id === Number(s.bookId)) || BIBLE_BOOKS[0];
+      document.getElementById('headerBookSub').textContent = `${book.name} ${s.ref || ''}`.trim();
+
+      const btnFmt = document.getElementById('btnFmtMode');
+      if (btnFmt) {
+        btnFmt.textContent = formatMode === 'original' ? '📄 Original' : '📄 Padrão';
+        btnFmt.classList.toggle('btn-active', formatMode === 'standard');
+      }
+
+      if (formatMode === 'original' && (s.originalHtml || s.originalPdfBase64)) {
+        const reader = document.getElementById('readerContent');
+        document.getElementById('outlineSidebar').innerHTML = `<div class="outline-title">Formatação Original</div><p style="font-size:12px;color:var(--text-muted);">Exibindo arquivo original (${(s.originalType || 'DOC').toUpperCase()}).</p>`;
+        document.getElementById('anchorPoints').innerHTML = '';
+        reader.innerHTML = `
+          <div class="orig-ref-bar">
+            <strong>Modo Original (${(s.originalType || 'DOC').toUpperCase()}):</strong>
+            <span>Clique em <strong>📄 Padrão</strong> no topo para voltar ao layout estruturado com referências clicáveis.</span>
+          </div>
+        `;
+        if (s.originalHtml) {
+          const box = document.createElement('div');
+          box.className = 'orig-mode-wrap';
+          box.innerHTML = s.originalHtml;
+          reader.appendChild(box);
+        } else if (s.originalPdfBase64) {
+          const box = document.createElement('div');
+          box.id = 'origPdfContainer';
+          reader.appendChild(box);
+          renderOriginalPdfCanvases(s.originalPdfBase64, box);
+        }
+        currentPage = 0;
+        setTimeout(() => { if (viewMode === 'paged') recalcPages(false); }, 80);
+        return;
+      }
+
+      const blocks = parseSermonText(s.rawText || '');
+      const reader = document.getElementById('readerContent');
+      const sidebar = document.getElementById('outlineSidebar');
+      const anchorPoints = document.getElementById('anchorPoints');
+
+      // Preencher Barra Fixa Superior (Tema, Ligação e Pontos)
+      document.getElementById('anchorTheme').textContent = s.title || '—';
+      const linkWrap = document.getElementById('anchorLinkWrap');
+      if (s.linkPhrase && s.linkPhrase.trim()) {
+        document.getElementById('anchorLinkPhrase').textContent = s.linkPhrase.trim();
+        linkWrap.style.display = 'block';
+      } else {
+        linkWrap.style.display = 'none';
+      }
+
+      reader.innerHTML = `
+        <div class="sermon-meta">${s.series ? escapeHtml(s.series) + ' • ' : ''}${book.name} ${escapeHtml(s.ref || '')} (Livro ${book.id} de 66 • ${book.test})</div>
+        <div class="block-major">${escapeHtml(s.title)}</div>
+      `;
+
+      sidebar.innerHTML = `<div class="outline-title">Esboço da Exposição</div>`;
+      anchorPoints.innerHTML = '';
+      sectionsList = [];
+
+      blocks.forEach(b => {
+        if (b.type === 'major') {
+          reader.innerHTML += `<div class="block-major" id="${b.id}">${escapeHtml(b.text)}</div>` + renderBlockMediaHtml(s, b.id);
+          sectionsList.push(b);
+          sidebar.innerHTML += `<button class="outline-item" data-target="${b.id}" onclick="goToElement('${b.id}')">${escapeHtml(b.text)}</button>`;
+        } else if (b.type === 'point') {
+          reader.innerHTML += `<div class="block-point" id="${b.id}">${escapeHtml(b.text)}</div>` + renderBlockMediaHtml(s, b.id);
+          sectionsList.push(b);
+          sidebar.innerHTML += `<button class="outline-item" data-target="${b.id}" onclick="goToElement('${b.id}')">${escapeHtml(b.text)}</button>`;
+          anchorPoints.innerHTML += `<button class="anchor-point-chip" data-target="${b.id}" onclick="goToElement('${b.id}')">${escapeHtml(b.text)}</button>`;
+        } else if (b.type === 'subpoint') {
+          reader.innerHTML += `<div class="block-subpoint" id="${b.id}">${escapeHtml(b.text)}</div>`;
+          sidebar.innerHTML += `<button class="outline-item sub" data-target="${b.id}" onclick="goToElement('${b.id}')">${escapeHtml(b.text)}</button>`;
+        } else if (b.type === 'highlight') {
+          reader.innerHTML += `<div class="block-highlight">${linkifyBibleRefs(b.text)}</div>`;
+        } else if (b.type === 'bible-main') {
+          reader.innerHTML += `<div class="block-bible-main">${linkifyBibleRefs(b.text)}</div>`;
+        } else if (b.type === 'support') {
+          reader.innerHTML += `<div class="block-support">${linkifyBibleRefs(b.text)}</div>`;
+        } else {
+          reader.innerHTML += `<p class="block-p">${linkifyBibleRefs(b.text)}</p>`;
+        }
+      });
+
+      currentPage = 0;
+      document.getElementById('readerScroll').scrollTop = 0;
+      setTimeout(() => {
+        if (viewMode === 'paged') recalcPages(false);
+        else updateScrollProgress();
+      }, 60);
+    }
+
+    // ====== PAGINAÇÃO HORIZONTAL (ESTILO WORD / LIVRO) ======
+    function applyViewMode(mode) {
+      viewMode = mode;
+      localStorage.setItem('expositio_viewmode', mode);
+      const reader = document.getElementById('readerScroll');
+      const btn = document.getElementById('btnViewMode');
+      if (mode === 'paged') {
+        reader.classList.remove('mode-scroll');
+        reader.classList.add('mode-paged');
+        btn.textContent = '📖 Páginas';
+        btn.classList.add('btn-active');
+        setTimeout(() => recalcPages(false), 50);
+      } else {
+        reader.classList.remove('mode-paged');
+        reader.classList.add('mode-scroll');
+        btn.textContent = '↕ Rolagem';
+        btn.classList.remove('btn-active');
+        updateScrollProgress();
+      }
+    }
+
+    function toggleViewMode() {
+      applyViewMode(viewMode === 'paged' ? 'scroll' : 'paged');
+    }
+
+    function recalcPages(keepRatio) {
+      if (viewMode !== 'paged') return;
+      const vp = document.getElementById('readerViewport');
+      const inner = document.getElementById('readerContent');
+      const oldRatio = totalPages > 1 ? currentPage / (totalPages - 1) : 0;
+
+      const pageW = Math.max(260, vp.clientWidth);
+      document.documentElement.style.setProperty('--page-w', pageW + 'px');
+      document.documentElement.style.setProperty('--page-idx', 0);
+
+      // Força reflow para medir scrollWidth real das colunas
+      void inner.offsetWidth;
+      const step = pageW + PAGE_GAP;
+      totalPages = Math.max(1, Math.round((inner.scrollWidth + PAGE_GAP) / step));
+
+      if (keepRatio) {
+        currentPage = Math.min(totalPages - 1, Math.max(0, Math.round(oldRatio * (totalPages - 1))));
+      } else {
+        currentPage = Math.min(totalPages - 1, Math.max(0, currentPage));
+      }
+      goToPage(currentPage);
+    }
+
+    function goToPage(idx) {
+      currentPage = Math.max(0, Math.min(totalPages - 1, idx));
+      document.documentElement.style.setProperty('--page-idx', currentPage);
+      const pct = totalPages > 1 ? Math.round(((currentPage + 1) / totalPages) * 100) : 100;
+      document.getElementById('progressFill').style.width = pct + '%';
+      document.getElementById('footerStatus').textContent = `Página ${currentPage + 1} de ${totalPages}`;
+    }
+
+    function turnPage(delta) {
+      if (viewMode !== 'paged') return;
+      goToPage(currentPage + delta);
+    }
+
+    function navStep(delta) {
+      if (viewMode === 'paged') {
+        turnPage(delta);
+      } else {
+        if (!sectionsList.length) return;
+        activeSectionIdx = Math.max(0, Math.min(sectionsList.length - 1, activeSectionIdx + delta));
+        goToElement(sectionsList[activeSectionIdx].id);
+      }
+    }
+
+    function goToElement(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      highlightActiveNav(id);
+
+      if (viewMode === 'paged') {
+        const vp = document.getElementById('readerViewport');
+        const pageW = Math.max(260, vp.clientWidth);
+        const step = pageW + PAGE_GAP;
+        const targetPage = Math.floor(el.offsetLeft / step);
+        goToPage(targetPage);
+      } else {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+
+    function highlightActiveNav(id) {
+      document.querySelectorAll('.outline-item, .anchor-point-chip').forEach(el => {
+        el.classList.toggle('active', el.dataset.target === id);
+      });
+    }
+
+    function updateScrollProgress() {
+      if (viewMode === 'paged') return;
+      const sc = document.getElementById('readerScroll');
+      const max = sc.scrollHeight - sc.clientHeight;
+      const pct = max > 0 ? Math.round((sc.scrollTop / max) * 100) : 100;
+      document.getElementById('progressFill').style.width = pct + '%';
+      document.getElementById('footerStatus').textContent = `${pct}% lido`;
+    }
+
+    function setupSwipeAndKeyboard() {
+      const reader = document.getElementById('readerScroll');
+      let touchStartX = 0;
+      let touchStartY = 0;
+
+      reader.addEventListener('touchstart', (e) => {
+        if (viewMode !== 'paged' || e.touches.length !== 1) return;
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+      }, { passive: true });
+
+      reader.addEventListener('touchend', (e) => {
+        if (viewMode !== 'paged' || e.changedTouches.length !== 1) return;
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        const dy = e.changedTouches[0].clientY - touchStartY;
+        if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+          if (dx < 0) turnPage(1);
+          else turnPage(-1);
+        }
+      }, { passive: true });
+
+      document.addEventListener('keydown', (e) => {
+        if (viewMode !== 'paged') return;
+        const tag = (e.target.tagName || '').toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+        if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); turnPage(1); }
+        if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); turnPage(-1); }
+      });
+    }
+
+    // ====== CRONÔMETRO DE PÚLPITO (10m LARANJA | 5m BOTÃO VERMELHO) ======
+    function formatTime(sec) {
+      const h = String(Math.floor(sec / 3600)).padStart(2, '0');
+      const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+      const s = String(sec % 60).padStart(2, '0');
+      return `${h}:${m}:${s}`;
+    }
+
+    function updateTimerUI() {
+      document.getElementById('timerDisplay').textContent = formatTime(timerSeconds);
+      const totalTargetSec = targetMinutes * 60;
+      const pct = Math.min(100, (timerSeconds / totalTargetSec) * 100);
+      const bar = document.getElementById('timerBar');
+      const box = document.getElementById('timerBox');
+      const btn = document.getElementById('btnStartPause');
+      bar.style.width = pct + '%';
+
+      const remaining = totalTargetSec - timerSeconds;
+      box.classList.remove('warn', 'danger');
+      btn.classList.remove('btn-timer-danger');
+
+      if (timerSeconds > 0 && remaining <= 300) {
+        // 5 minutos ou menos: ALERTA VERMELHO inclusive no botão Iniciar/Pausar
+        bar.style.background = 'var(--timer-red)';
+        box.classList.add('danger');
+        btn.classList.add('btn-timer-danger');
+      } else if (timerSeconds > 0 && remaining <= 600) {
+        // 10 minutos ou menos: LARANJA
+        bar.style.background = 'var(--timer-orange)';
+        box.classList.add('warn');
+      } else {
+        // Normal: VERDE
+        bar.style.background = 'var(--timer-green)';
+      }
+    }
+
+    function toggleTimer() {
+      const btn = document.getElementById('btnStartPause');
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+        btn.textContent = '▶ Retomar';
+      } else {
+        timerInterval = setInterval(() => {
+          timerSeconds++;
+          updateTimerUI();
+        }, 1000);
+        btn.textContent = '⏸ Pausar';
+      }
+      updateTimerUI();
+    }
+
+    function resetTimer() {
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
+      timerSeconds = 0;
+      document.getElementById('btnStartPause').textContent = '▶ Iniciar';
+      updateTimerUI();
+    }
+
+    function changeTargetMinutes() {
+      const val = prompt('Tempo alvo da pregação (em minutos):', targetMinutes);
+      const num = parseInt(val, 10);
+      if (num > 0 && num <= 240) {
+        targetMinutes = num;
+        localStorage.setItem('expositio_target', num);
+        document.getElementById('timerTargetLabel').textContent = `/ ${targetMinutes} min`;
+        updateTimerUI();
+      }
+    }
+
+    // ====== TEMA, FONTE, WAKE LOCK, MODO PÚLPITO ======
+    function applyTheme(theme) {
+      currentTheme = theme;
+      localStorage.setItem('expositio_theme', theme);
+      if (theme === 'sepia') document.documentElement.removeAttribute('data-theme');
+      else document.documentElement.setAttribute('data-theme', theme);
+    }
+
+    function cycleTheme() {
+      const order = ['sepia', 'light', 'dark'];
+      const next = order[(order.indexOf(currentTheme) + 1) % order.length];
+      applyTheme(next);
+    }
+
+    function adjustFont(delta) {
+      fontSize = Math.max(13, Math.min(32, fontSize + delta));
+      localStorage.setItem('expositio_font', fontSize);
+      document.documentElement.style.setProperty('--font-size', fontSize + 'px');
+      if (viewMode === 'paged') setTimeout(() => recalcPages(true), 40);
+    }
+
+    async function toggleWakeLock() {
+      const btn = document.getElementById('btnWakeLock');
+      if (wakeLock) {
+        await wakeLock.release();
+        wakeLock = null;
+        btn.classList.remove('btn-active');
+        btn.textContent = '🔒 Tela';
+        return;
+      }
+      try {
+        if ('wakeLock' in navigator) {
+          wakeLock = await navigator.wakeLock.request('screen');
+          btn.classList.add('btn-active');
+          btn.textContent = '🔒 Ativa';
+          wakeLock.addEventListener('release', () => {
+            wakeLock = null;
+            btn.classList.remove('btn-active');
+            btn.textContent = '🔒 Tela';
+          });
+        } else {
+          alert('Seu navegador não suporta trava automática de tela neste modo.');
+        }
+      } catch (e) {
+        alert('Não foi possível ativar a tela sempre acesa: ' + e.message);
+      }
+    }
+
+    function togglePulpitMode() {
+      document.body.classList.toggle('pulpit-mode');
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+      }
+      if (viewMode === 'paged') setTimeout(() => recalcPages(true), 120);
+    }
+
+    // ====== MODAL & CATÁLOGO CANÔNICO ======
+    function openModal(tab) {
+      document.getElementById('modalBackdrop').classList.add('open');
+      switchTab(tab || 'catalog');
+    }
+    function closeModal() {
+      document.getElementById('modalBackdrop').classList.remove('open');
+    }
+    function switchTab(tab) {
+      ['catalog', 'import', 'onedrive', 'drive', 'backup'].forEach(t => {
+        document.getElementById('tab-' + t).style.display = t === tab ? 'block' : 'none';
+        document.getElementById('tabBtn-' + t).classList.toggle('btn-active', t === tab);
+      });
+      if (tab === 'catalog') renderCatalog();
+    }
+
+    function renderCatalog() {
+      const q = (document.getElementById('searchCatalog').value || '').toLowerCase();
+      const test = document.getElementById('filterTestament').value;
+      const list = document.getElementById('catalogList');
+
+      const sorted = [...sermons].sort((a, b) => {
+        if (Number(a.bookId) !== Number(b.bookId)) return Number(a.bookId) - Number(b.bookId);
+        return (a.ref || '').localeCompare(b.ref || '', undefined, { numeric: true });
+      }).filter(s => {
+        const book = BIBLE_BOOKS.find(b => b.id === Number(s.bookId)) || BIBLE_BOOKS[0];
+        if (test !== 'ALL' && book.test !== test) return false;
+        const hay = `${s.title} ${s.series} ${book.name} ${s.ref}`.toLowerCase();
+        return hay.includes(q);
+      });
+
+      if (!sorted.length) {
+        list.innerHTML = `<p style="color:var(--text-muted);text-align:center;padding:20px;">Nenhum sermão encontrado.</p>`;
+        return;
+      }
+
+      list.innerHTML = sorted.map(s => {
+        const book = BIBLE_BOOKS.find(b => b.id === Number(s.bookId)) || BIBLE_BOOKS[0];
+        return `
+          <div class="sermon-card" onclick="loadSermon('${s.id}'); closeModal();">
+            <div>
+              <div style="margin-bottom:4px;">
+                <span class="badge">${String(book.id).padStart(2,'0')} • ${book.name} ${escapeHtml(s.ref || '')}</span>
+                ${s.series ? `<span style="font-size:12px;color:var(--text-muted);margin-left:6px;">${escapeHtml(s.series)}</span>` : ''}
+              </div>
+              <div style="font-weight:700;font-size:14.5px;">${escapeHtml(s.title)}</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-shrink:0;">
+              <button class="btn" onclick="event.stopPropagation(); openEditorById('${s.id}')" title="Editar">✏️</button>
+              <button class="btn" onclick="event.stopPropagation(); deleteSermon('${s.id}')" title="Excluir">🗑️</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function deleteSermon(id) {
+      if (!confirm('Remover este sermão do acervo?')) return;
+      sermons = sermons.filter(s => s.id !== id);
+      localStorage.setItem('expositio_sermons', JSON.stringify(sermons));
+      renderCatalog();
+    }
+
+    // ====== IMPORTAÇÃO REAL DE DOCX / PDF / TXT (ORIGINAL + PADRÃO + LOTE) ======
+    let pendingOriginalHtml = '';
+    let pendingOriginalPdfBase64 = '';
+    let pendingOriginalType = '';
+
+    function arrayBufferToBase64(buffer) {
+      let binary = '';
+      const bytes = new Uint8Array(buffer);
+      const chunk = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunk) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+      }
+      return btoa(binary);
+    }
+
+    function base64ToUint8Array(base64) {
+      const binary = atob(base64);
+      const len = binary.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) bytes[i] = binary.charCodeAt(i);
+      return bytes;
+    }
+
+    async function extractFileBundle(file) {
+      let extracted = '';
+      let originalHtml = '';
+      let originalPdfBase64 = '';
+      let originalType = '';
+
+      if (file.name.toLowerCase().endsWith('.docx')) {
+        originalType = 'docx';
+        const arrayBuffer = await file.arrayBuffer();
+        const result = await mammoth.convertToHtml({ arrayBuffer });
+        originalHtml = result.value || '';
+        const tmpDiv = document.createElement('div');
+        tmpDiv.innerHTML = originalHtml;
+        const outLines = [];
+        let ptCounter = 1;
+        tmpDiv.querySelectorAll('h1,h2,h3,h4,p,li,blockquote').forEach(el => {
+          const t = el.innerText.trim();
+          if (!t) return;
+          const tag = el.tagName.toLowerCase();
+          if (tag === 'h1') {
+            outLines.push(t.toUpperCase());
+          } else if (tag === 'h2') {
+            if (/^(INTRODUÇÃO|ELUCIDAÇÃO|TEMA|CONCLUSÃO|APLICAÇÃO)/i.test(t)) outLines.push(t.toUpperCase());
+            else if (/^(\d+|I|II|III|IV|V)\.\s+/.test(t)) outLines.push(t);
+            else outLines.push(`${ptCounter++}. ${t}`);
+          } else if (tag === 'h3' || tag === 'h4') {
+            if (/^[A-H]\.\s+/.test(t)) outLines.push(t);
+            else outLines.push('A. ' + t);
+          } else if (tag === 'blockquote') {
+            outLines.push('[APOIO] ' + t);
+          } else {
+            const hasBoldItalic = el.querySelector('strong em, em strong, b i, i b');
+            if (hasBoldItalic && t.length < 220) outLines.push('[DESTAQUE] ' + t);
+            else outLines.push(t);
+          }
+        });
+        extracted = outLines.length ? outLines.join('\n') : tmpDiv.innerText;
+      } else if (file.name.toLowerCase().endsWith('.pdf')) {
+        originalType = 'pdf';
+        const arrayBuffer = await file.arrayBuffer();
+        if (arrayBuffer.byteLength < 3500000) {
+          originalPdfBase64 = arrayBufferToBase64(arrayBuffer);
+        }
+        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+        let pages = [];
+        for (let i = 1; i <= pdf.numPages; i++) {
+          const page = await pdf.getPage(i);
+          const content = await page.getTextContent();
+          let lastY = null;
+          let pageLines = [];
+          let currentLine = '';
+          for (const it of content.items) {
+            const y = it.transform ? Math.round(it.transform[5]) : null;
+            if (lastY !== null && y !== null && Math.abs(y - lastY) > 6) {
+              if (currentLine.trim()) pageLines.push(currentLine.trim());
+              currentLine = it.str;
+            } else {
+              currentLine += (currentLine && !currentLine.endsWith(' ') && !it.str.startsWith(' ') ? ' ' : '') + it.str;
+            }
+            if (y !== null) lastY = y;
+          }
+          if (currentLine.trim()) pageLines.push(currentLine.trim());
+          pages.push(pageLines.join('\n'));
+        }
+        extracted = pages.join('\n\n');
+      } else {
+        originalType = 'txt';
+        extracted = await file.text();
+      }
+      return { text: extracted.trim(), originalHtml, originalPdfBase64, originalType };
+    }
+
+    function detectBookId(text) {
+      const lower = (text || '').toLowerCase();
+      for (const b of BIBLE_BOOKS) {
+        if (lower.includes(b.name.toLowerCase())) return b.id;
+      }
+      return 1;
+    }
+
+    function autoDetectBook(text) {
+      document.getElementById('impBook').value = detectBookId(text);
+    }
+
+    async function handleFileUpload(event) {
+      const rawFiles = Array.from(event.target.files || []);
+      const validFiles = rawFiles.filter(f => /\.(docx|pdf|txt)$/i.test(f.name));
+      if (!validFiles.length) return;
+
+      const status = document.getElementById('importStatus');
+
+      if (validFiles.length === 1) {
+        const file = validFiles[0];
+        status.textContent = `Lendo "${file.name}"...`;
+        const baseName = file.name.replace(/\.(docx|pdf|txt)$/i, '');
+        document.getElementById('impTitle').value = baseName;
+
+        try {
+          const bundle = await extractFileBundle(file);
+          pendingOriginalHtml = bundle.originalHtml;
+          pendingOriginalPdfBase64 = bundle.originalPdfBase64;
+          pendingOriginalType = bundle.originalType;
+          document.getElementById('impText').value = bundle.text;
+          autoDetectBook(baseName + ' ' + bundle.text.slice(0, 300));
+          status.textContent = `Arquivo "${file.name}" carregado (formatação original preservada)! Escolha salvar no acervo ou abrir.`;
+        } catch (err) {
+          status.textContent = 'Erro ao ler arquivo: ' + err.message;
+        }
+        return;
+      }
+
+      const defaultSeries = document.getElementById('impSeries').value.trim();
+      const firstRel = validFiles[0].webkitRelativePath || '';
+      const folderName = firstRel.includes('/') ? firstRel.split('/')[0] : '';
+      const seriesToUse = defaultSeries || folderName || '';
+
+      let okCount = 0;
+      let errCount = 0;
+      status.textContent = `Importando ${validFiles.length} arquivos em lote...`;
+
+      for (let i = 0; i < validFiles.length; i++) {
+        const file = validFiles[i];
+        status.textContent = `Importando (${i + 1}/${validFiles.length}): ${file.name}...`;
+        try {
+          const bundle = await extractFileBundle(file);
+          if (!bundle.text) { errCount++; continue; }
+          const baseName = file.name.replace(/\.(docx|pdf|txt)$/i, '');
+          sermons.push({
+            id: 'sermon-' + Date.now() + '-' + i,
+            title: baseName,
+            series: seriesToUse,
+            linkPhrase: '',
+            bookId: detectBookId(baseName + ' ' + bundle.text.slice(0, 300)),
+            ref: '',
+            rawText: bundle.text,
+            originalHtml: bundle.originalHtml,
+            originalPdfBase64: bundle.originalPdfBase64,
+            originalType: bundle.originalType,
+            blockImages: {}
+          });
+          okCount++;
+        } catch (_) {
+          errCount++;
+        }
+      }
+
+      saveSermonsStorage();
+      renderCatalog();
+      status.textContent = `Concluído! ${okCount} sermões adicionados ao acervo${seriesToUse ? ' na série "' + seriesToUse + '"' : ''}${errCount ? ` (${errCount} falharam)` : ''}.`;
+      switchTab('catalog');
+    }
+
+    function saveSermonsStorage() {
+      try {
+        localStorage.setItem('expositio_sermons', JSON.stringify(sermons));
+      } catch (_) {
+        // Se estourar cota por imagens grandes, remove PDF base64 antigo e tenta novamente
+        sermons.forEach(s => { delete s.originalPdfBase64; });
+        try { localStorage.setItem('expositio_sermons', JSON.stringify(sermons)); } catch (__) {}
+      }
+    }
+
+    function saveImportedSermon(openAfter) {
+      const title = document.getElementById('impTitle').value.trim();
+      const rawText = document.getElementById('impText').value.trim();
+      if (!title || !rawText) {
+        alert('Preencha o tema/título e o conteúdo do sermão.');
+        return;
+      }
+      const newSermon = {
+        id: 'sermon-' + Date.now(),
+        title,
+        series: document.getElementById('impSeries').value.trim(),
+        linkPhrase: document.getElementById('impLinkPhrase').value.trim(),
+        bookId: Number(document.getElementById('impBook').value),
+        ref: document.getElementById('impRef').value.trim(),
+        rawText,
+        originalHtml: pendingOriginalHtml,
+        originalPdfBase64: pendingOriginalPdfBase64,
+        originalType: pendingOriginalType,
+        blockImages: {}
+      };
+      pendingOriginalHtml = '';
+      pendingOriginalPdfBase64 = '';
+      pendingOriginalType = '';
+
+      sermons.push(newSermon);
+      saveSermonsStorage();
+      renderCatalog();
+
+      if (openAfter) {
+        loadSermon(newSermon.id);
+        closeModal();
+      } else {
+        document.getElementById('impTitle').value = '';
+        document.getElementById('impRef').value = '';
+        document.getElementById('impLinkPhrase').value = '';
+        document.getElementById('impText').value = '';
+        document.getElementById('importStatus').textContent = `Sermão "${title}" salvo no acervo!`;
+        switchTab('catalog');
+      }
+    }
+
+    // ====== ONEDRIVE (MICROSOFT GRAPH API + MSAL.JS) ======
+    async function connectOneDrive() {
+      const clientId = document.getElementById('oneDriveClientId').value.trim();
+      if (!clientId) {
+        alert('Cole o seu Microsoft Application (Client) ID primeiro.');
+        return;
+      }
+      localStorage.setItem('expositio_onedrive_client', clientId);
+      if (!window.msal) {
+        alert('Aguarde o carregamento da biblioteca Microsoft MSAL ou verifique sua conexão.');
+        return;
+      }
+      const status = document.getElementById('oneDriveStatus');
+      status.textContent = 'Abrindo login da Microsoft...';
+      try {
+        msalInstance = new msal.PublicClientApplication({
+          auth: {
+            clientId: clientId,
+            authority: 'https://login.microsoftonline.com/consumers',
+            redirectUri: window.location.origin + window.location.pathname
+          },
+          cache: { cacheLocation: 'localStorage' }
+        });
+        const loginResp = await msalInstance.loginPopup({ scopes: ['Files.Read', 'User.Read'] });
+        const tokenResp = await msalInstance.acquireTokenSilent({
+          scopes: ['Files.Read'],
+          account: loginResp.account
+        }).catch(() => msalInstance.acquireTokenPopup({ scopes: ['Files.Read'] }));
+
+        oneDriveToken = tokenResp.accessToken;
+        status.textContent = `Conectado ao OneDrive como ${loginResp.account.username}!`;
+        searchOneDriveFiles();
+      } catch (err) {
+        status.textContent = 'Erro ao conectar OneDrive: ' + (err.message || err);
+      }
+    }
+
+    async function searchOneDriveFiles() {
+      if (!oneDriveToken) {
+        alert('Clique em "Conectar OneDrive" primeiro.');
+        return;
+      }
+      const status = document.getElementById('oneDriveStatus');
+      const query = (document.getElementById('oneDriveSearch').value || '').trim();
+      status.textContent = 'Buscando sermões (.docx e .pdf) no OneDrive...';
+
+      try {
+        const qTerm = query ? encodeURIComponent(query) : encodeURIComponent('.docx');
+        const url = `https://graph.microsoft.com/v1.0/me/drive/root/search(q='${qTerm}')?$top=40&$select=id,name,file,@microsoft.graph.downloadUrl`;
+        const res = await fetch(url, { headers: { Authorization: 'Bearer ' + oneDriveToken } });
+        const data = await res.json();
+        const files = (data.value || []).filter(f => f.name && /\.(docx|pdf|txt)$/i.test(f.name));
+        status.textContent = `${files.length} arquivos encontrados no OneDrive.`;
+
+        if (!files.length) {
+          document.getElementById('oneDriveFilesList').innerHTML = `<p style="font-size:13px;color:var(--text-muted);">Nenhum arquivo .docx ou .pdf encontrado para essa busca.</p>`;
+          return;
+        }
+        document.getElementById('oneDriveFilesList').innerHTML = files.map(f => `
+          <div class="sermon-card" onclick="importFromOneDrive('${f.id}', '${escapeHtml(f.name)}')">
+            <div><strong>${escapeHtml(f.name)}</strong></div>
+            <span class="badge">Importar</span>
+          </div>
+        `).join('');
+      } catch (err) {
+        status.textContent = 'Erro ao buscar no OneDrive: ' + err.message;
+      }
+    }
+
+    async function importFromOneDrive(itemId, fileName) {
+      const status = document.getElementById('oneDriveStatus');
+      status.textContent = `Baixando "${fileName}" do OneDrive...`;
+      try {
+        const res = await fetch(`https://graph.microsoft.com/v1.0/me/drive/items/${itemId}/content`, {
+          headers: { Authorization: 'Bearer ' + oneDriveToken }
+        });
+        if (!res.ok) throw new Error('Falha ao baixar arquivo.');
+        const blob = await res.blob();
+        const file = new File([blob], fileName, { type: blob.type });
+        switchTab('import');
+        await handleFileUpload({ target: { files: [file] } });
+      } catch (err) {
+        status.textContent = 'Erro ao baixar do OneDrive: ' + err.message;
+      }
+    }
+
+    // ====== GOOGLE DRIVE API v3 + SINCRONIZAÇÃO DE ACERVO ======
+    const DEFAULT_DRIVE_CLIENT_ID = "504801022265-okqf6am2dlseu1gttpi5hg02f9lbbqr7.apps.googleusercontent.com";
+    const ACERVO_CLOUD_FILENAME = "expositio-acervo.json";
+
+    function connectGoogleDrive(onConnectedCallback) {
+      const clientId = (document.getElementById('driveClientId').value || DEFAULT_DRIVE_CLIENT_ID).trim();
+      if (!clientId) {
+        alert('Cole o seu Google OAuth Client ID primeiro.');
+        return;
+      }
+      localStorage.setItem('expositio_drive_client', clientId);
+      if (!window.google || !google.accounts) {
+        alert('Aguarde o carregamento da biblioteca do Google ou verifique sua conexão.');
+        return;
+      }
+      const tokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: clientId,
+        scope: 'https://www.googleapis.com/auth/drive.file',
+        callback: (resp) => {
+          if (resp.error) {
+            document.getElementById('driveStatus').textContent = 'Erro: ' + resp.error;
+            return;
+          }
+          driveAccessToken = resp.access_token;
+          document.getElementById('driveStatus').textContent = 'Conectado ao Google Drive!';
+          if (typeof onConnectedCallback === 'function') onConnectedCallback();
+          else listDriveFiles();
+        }
+      });
+      tokenClient.requestAccessToken();
+    }
+
+    async function findCloudAcervoFile() {
+      const q = encodeURIComponent(`name='${ACERVO_CLOUD_FILENAME}' and mimeType='application/json' and trashed=false`);
+      const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime)&pageSize=5`, {
+        headers: { Authorization: 'Bearer ' + driveAccessToken }
+      });
+      if (!res.ok) throw new Error('Falha ao localizar arquivo de sincronização no Drive.');
+      const data = await res.json();
+      return (data.files && data.files[0]) || null;
+    }
+
+    async function syncUploadAcervo() {
+      if (!driveAccessToken) {
+        connectGoogleDrive(() => syncUploadAcervo());
+        return;
+      }
+      const status = document.getElementById('driveStatus');
+      status.textContent = `Enviando acervo (${sermons.length} sermões) para ${ACERVO_CLOUD_FILENAME}...`;
+      try {
+        const existing = await findCloudAcervoFile();
+        const payload = JSON.stringify({
+          updatedAt: new Date().toISOString(),
+          sermons: sermons
+        }, null, 2);
+
+        const boundary = '-------ExpositioSyncBoundary7MA4YWxkTrZu0gW';
+        const metadata = existing
+          ? { name: ACERVO_CLOUD_FILENAME, mimeType: 'application/json' }
+          : { name: ACERVO_CLOUD_FILENAME, mimeType: 'application/json' };
+
+        const body =
+          `--${boundary}\r\n` +
+          `Content-Type: application/json; charset=UTF-8\r\n\r\n` +
+          `${JSON.stringify(metadata)}\r\n` +
+          `--${boundary}\r\n` +
+          `Content-Type: application/json\r\n\r\n` +
+          `${payload}\r\n` +
+          `--${boundary}--`;
+
+        const url = existing
+          ? `https://www.googleapis.com/upload/drive/v3/files/${existing.id}?uploadType=multipart`
+          : `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart`;
+        const method = existing ? 'PATCH' : 'POST';
+
+        const res = await fetch(url, {
+          method,
+          headers: {
+            Authorization: 'Bearer ' + driveAccessToken,
+            'Content-Type': `multipart/related; boundary=${boundary}`
+          },
+          body
+        });
+        if (!res.ok) throw new Error('Erro ao salvar no Google Drive.');
+        const nowStr = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+        status.textContent = `Acervo sincronizado no Google Drive (${ACERVO_CLOUD_FILENAME}) às ${nowStr}!`;
+      } catch (err) {
+        status.textContent = 'Erro ao enviar acervo: ' + err.message;
+      }
+    }
+
+    async function syncDownloadAcervo() {
+      if (!driveAccessToken) {
+        connectGoogleDrive(() => syncDownloadAcervo());
+        return;
+      }
+      const status = document.getElementById('driveStatus');
+      status.textContent = `Buscando ${ACERVO_CLOUD_FILENAME} no Google Drive...`;
+      try {
+        const file = await findCloudAcervoFile();
+        if (!file) {
+          status.textContent = `Arquivo ${ACERVO_CLOUD_FILENAME} ainda não foi enviado neste Drive. Use "Enviar Acervo" no PC primeiro.`;
+          return;
+        }
+        const res = await fetch(`https://www.googleapis.com/drive/v3/files/${file.id}?alt=media`, {
+          headers: { Authorization: 'Bearer ' + driveAccessToken }
+        });
+        if (!res.ok) throw new Error('Falha ao baixar acervo da nuvem.');
+        const parsed = await res.json();
+        const incoming = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.sermons) ? parsed.sermons : null);
+        if (!incoming) throw new Error('Formato de acervo inválido.');
+
+        // Mescla sermões evitando duplicatas por ID e mantendo os mais recentes
+        const mapById = new Map();
+        sermons.forEach(s => mapById.set(s.id, s));
+        incoming.forEach(s => mapById.set(s.id, s));
+        sermons = Array.from(mapById.values());
+
+        localStorage.setItem('expositio_sermons', JSON.stringify(sermons));
+        renderCatalog();
+        if (sermons.length) loadSermon(currentSermonId || sermons[0].id);
+        status.textContent = `Sincronizado! ${incoming.length} sermões atualizados a partir do Google Drive.`;
+      } catch (err) {
+        status.textContent = 'Erro ao baixar acervo: ' + err.message;
+      }
+    }
+
+    async function listDriveFiles() {
+      if (!driveAccessToken) {
+        connectGoogleDrive(() => listDriveFiles());
+        return;
+      }
+      const status = document.getElementById('driveStatus');
+      status.textContent = 'Buscando arquivos .docx e .pdf no seu Drive...';
+      try {
+        const q = encodeURIComponent("(mimeType='application/vnd.openxmlformats-officedocument.wordprocessingml.document' or mimeType='application/pdf') and trashed=false");
+        const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,mimeType)&pageSize=30`, {
+          headers: { Authorization: 'Bearer ' + driveAccessToken }
+        });
+        const data = await res.json();
+        const files = data.files || [];
+        status.textContent = `${files.length} arquivos encontrados.`;
+        document.getElementById('driveFilesList').innerHTML = files.map(f => `
+          <div class="sermon-card" onclick="importFromDrive('${f.id}', '${escapeHtml(f.name)}', '${f.mimeType}')">
+            <div><strong>${escapeHtml(f.name)}</strong></div>
+            <span class="badge">Importar</span>
+          </div>
+        `).join('');
+      } catch (e) {
+        status.textContent = 'Erro ao listar arquivos: ' + e.message;
+      }
+    }
+
+    async function importFromDrive(fileId, fileName, mimeType) {
+      const status = document.getElementById('driveStatus');
+      status.textContent = `Baixando "${fileName}"...`;
+      try {
+        const res = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
+          headers: { Authorization: 'Bearer ' + driveAccessToken }
+        });
+        const blob = await res.blob();
+        const file = new File([blob], fileName, { type: mimeType });
+        switchTab('import');
+        await handleFileUpload({ target: { files: [file] } });
+      } catch (e) {
+        status.textContent = 'Erro ao baixar arquivo: ' + e.message;
+      }
+    }
+
+    // ====== BACKUP JSON ======
+    function exportBackup() {
+      const blob = new Blob([JSON.stringify(sermons, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'expositio-backup.json';
+      a.click();
+    }
+
+    function importBackup(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(reader.result);
+          if (Array.isArray(data)) {
+            sermons = data;
+            localStorage.setItem('expositio_sermons', JSON.stringify(sermons));
+            renderCatalog();
+            loadSermon(sermons[0]?.id);
+            alert('Backup restaurado com sucesso!');
+          }
+        } catch (e) {
+          alert('Arquivo de backup inválido.');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // ====== EDITOR DE SERMÃO ======
+    function openEditorForCurrent() {
+      const s = sermons.find(x => x.id === currentSermonId) || sermons[0];
+      if (!s) { openEditorNew(); return; }
+      openEditorById(s.id);
+    }
+
+    function openEditorById(id) {
+      const s = sermons.find(x => x.id === id);
+      if (!s) return;
+      closeModal();
+      document.getElementById('editorModalTitle').textContent = '✏️ Editar Exposição';
+      document.getElementById('editId').value = s.id;
+      document.getElementById('editTitle').value = s.title || '';
+      document.getElementById('editSeries').value = s.series || '';
+      document.getElementById('editLinkPhrase').value = s.linkPhrase || '';
+      document.getElementById('editBook').value = s.bookId || 1;
+      document.getElementById('editRef').value = s.ref || '';
+      document.getElementById('editText').value = s.rawText || '';
+      document.getElementById('editorBackdrop').classList.add('open');
+    }
+
+    function openEditorNew() {
+      closeModal();
+      document.getElementById('editorModalTitle').textContent = '➕ Nova Exposição';
+      document.getElementById('editId').value = '';
+      document.getElementById('editTitle').value = '';
+      document.getElementById('editSeries').value = '';
+      document.getElementById('editLinkPhrase').value = '';
+      document.getElementById('editBook').value = 1;
+      document.getElementById('editRef').value = '';
+      document.getElementById('editText').value = 'INTRODUÇÃO\n\n1. PRIMEIRO PONTO\nA. SUBPONTO\n[EXPOSTO] (Lc 1:26) Texto bíblico exposto...\n\nCONCLUSÃO FINAL\n';
+      document.getElementById('editorBackdrop').classList.add('open');
+    }
+
+    function closeEditor() {
+      document.getElementById('editorBackdrop').classList.remove('open');
+    }
+
+    function insertEditorSnippet(snippet) {
+      const ta = document.getElementById('editText');
+      const start = ta.selectionStart || 0;
+      const end = ta.selectionEnd || 0;
+      const val = ta.value;
+      ta.value = val.slice(0, start) + snippet + val.slice(end);
+      ta.focus();
+      const pos = start + snippet.length;
+      ta.setSelectionRange(pos, pos);
+    }
+
+    function saveEditorSermon() {
+      const id = document.getElementById('editId').value.trim();
+      const title = document.getElementById('editTitle').value.trim();
+      const rawText = document.getElementById('editText').value.trim();
+      if (!title || !rawText) {
+        alert('Preencha o tema/título e o conteúdo da exposição.');
+        return;
+      }
+      const updatedData = {
+        id: id || ('sermon-' + Date.now()),
+        title,
+        series: document.getElementById('editSeries').value.trim(),
+        linkPhrase: document.getElementById('editLinkPhrase').value.trim(),
+        bookId: Number(document.getElementById('editBook').value),
+        ref: document.getElementById('editRef').value.trim(),
+        rawText
+      };
+
+      const idx = sermons.findIndex(x => x.id === updatedData.id);
+      if (idx >= 0) sermons[idx] = updatedData;
+      else sermons.push(updatedData);
+
+      localStorage.setItem('expositio_sermons', JSON.stringify(sermons));
+      loadSermon(updatedData.id);
+      renderCatalog();
+      closeEditor();
+    }
+
+    // ====== BÍBLIA INTERATIVA (MULTI-API + CACHE OFFLINE) ======
+    const INLINE_BIBLE_REGEX = /\b(Gênesis|Êxodo|Levítico|Números|Deuteronômio|Josué|Juízes|Rute|1\s?Samuel|2\s?Samuel|1\s?Reis|2\s?Reis|1\s?Crônicas|2\s?Crônicas|Esdras|Neemias|Ester|Jó|Salmos?|Provérbios|Eclesiastes|Cantares|Isaías|Jeremias|Lamentações|Ezequiel|Daniel|Oséias|Joel|Amós|Obadias|Jonas|Miquéias|Naum|Habacuque|Sofonias|Ageu|Zacarias|Malaquias|Mateus|Marcos|Lucas|João|Atos|Romanos|1\s?Coríntios|2\s?Coríntios|Gálatas|Efésios|Filipenses|Colossenses|1\s?Tessalonicenses|2\s?Tessalonicenses|1\s?Timóteo|2\s?Timóteo|Tito|Filemom|Hebreus|Tiago|1\s?Pedro|2\s?Pedro|1\s?João|2\s?João|3\s?João|Judas|Apocalipse|Gn|Êx|Lv|Nm|Dt|Js|Jz|Rt|Sl|Pv|Is|Jr|Ez|Dn|Mt|Mc|Lc|Jo|At|Rm|1Co|2Co|Gl|Ef|Fp|Cl|Hb|Tg|Ap)\s+(\d+)[:\.](\d+)(?:\s*[-–]\s*(\d+))?/gi;
+
+    function linkifyBibleRefs(rawStr) {
+      const safe = escapeHtml(rawStr);
+      return safe.replace(INLINE_BIBLE_REGEX, (match) => {
+        return `<span class="bible-ref-link" onclick="openBibleByRef('${match.replace(/'/g, '')}')" title="Abrir passagem na Bíblia Interativa">${match}</span>`;
+      });
+    }
+
+    function openBibleDrawer(bookId, chapter, vStart, vEnd) {
+      document.getElementById('bibleBackdrop').classList.add('open');
+      const s = sermons.find(x => x.id === currentSermonId);
+      const targetBookId = bookId || (s ? Number(s.bookId) : 42);
+      document.getElementById('bibleBookSelect').value = targetBookId;
+      onBibleBookChange(chapter || 1);
+      loadBibleChapter(vStart, vEnd);
+    }
+
+    function closeBibleDrawer() {
+      document.getElementById('bibleBackdrop').classList.remove('open');
+    }
+
+    function onBibleBookChange(defaultChapter) {
+      const bookId = Number(document.getElementById('bibleBookSelect').value);
+      const book = BIBLE_BOOKS.find(b => b.id === bookId) || BIBLE_BOOKS[0];
+      const chSel = document.getElementById('bibleChapterSelect');
+      chSel.innerHTML = '';
+      for (let i = 1; i <= book.ch; i++) {
+        const opt = document.createElement('option');
+        opt.value = i;
+        opt.textContent = 'Cap. ' + i;
+        chSel.appendChild(opt);
+      }
+      if (defaultChapter && defaultChapter <= book.ch) chSel.value = defaultChapter;
+    }
+
+    function openBibleByRef(refStr) {
+      const m = refStr.match(/^(.*?)\s+(\d+)[:\.](\d+)(?:\s*[-–]\s*(\d+))?/);
+      if (!m) { openBibleDrawer(); return; }
+      const rawBook = m[1].trim().toLowerCase().replace(/\s+/g, ' ');
+      const ch = parseInt(m[2], 10);
+      const vStart = parseInt(m[3], 10);
+      const vEnd = m[4] ? parseInt(m[4], 10) : vStart;
+
+      const found = BIBLE_BOOKS.find(b =>
+        b.name.toLowerCase() === rawBook ||
+        b.abbr.toLowerCase() === rawBook.replace(/\s/g, '') ||
+        (rawBook === 'salmo' && b.id === 19)
+      );
+      openBibleDrawer(found ? found.id : 42, ch, vStart, vEnd);
+    }
+
+    function stepBibleChapter(delta) {
+      const chSel = document.getElementById('bibleChapterSelect');
+      const next = Number(chSel.value) + delta;
+      if (next >= 1 && next <= chSel.options.length) {
+        chSel.value = next;
+        loadBibleChapter();
+      }
+    }
+
+    function cleanVerseHtml(str) {
+      return String(str || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+    }
+
+    async function loadBibleChapter(vStart, vEnd) {
+      const bookId = Number(document.getElementById('bibleBookSelect').value);
+      const ch = Number(document.getElementById('bibleChapterSelect').value);
+      const version = (document.getElementById('bibleVersionSelect')?.value) || 'ARA';
+      const book = BIBLE_BOOKS.find(b => b.id === bookId) || BIBLE_BOOKS[0];
+      const container = document.getElementById('bibleContent');
+      const badge = document.getElementById('bibleCacheBadge');
+
+      document.getElementById('bibleFooterRef').textContent = `${book.name} ${ch} (${version})`;
+      document.getElementById('extBibleCom').href = `https://www.bible.com/pt/bible/1608/${book.yv}.${ch}.ARA`;
+
+      const cacheKey = `expositio_bible_${version}_${book.id}_${ch}`;
+      const cached = localStorage.getItem(cacheKey);
+      if (cached) {
+        badge.textContent = '• Offline';
+        renderBibleVerses(JSON.parse(cached), book.name, ch, vStart, vEnd);
+        return;
+      }
+
+      badge.textContent = '• Carregando...';
+      container.innerHTML = `<p style="font-family:sans-serif;font-size:14px;color:var(--text-muted);">Carregando ${book.name} ${ch} (${version})...</p>`;
+
+      let verses = null;
+
+      try {
+        const res1 = await fetch(`https://bolls.life/get-text/${version}/${book.id}/${ch}/`);
+        if (res1.ok) {
+          const data1 = await res1.json();
+          if (Array.isArray(data1) && data1.length) {
+            verses = data1.map(v => ({ verse: v.verse, text: cleanVerseHtml(v.text) }));
+          }
+        }
+      } catch (_) {}
+
+      if (!verses) {
+        try {
+          const res2 = await fetch(`https://bible.helloao.org/api/por_blj/${book.yv}/${ch}.json`);
+          if (res2.ok) {
+            const data2 = await res2.json();
+            const content = data2?.chapter?.content || [];
+            const parsed = [];
+            content.forEach(item => {
+              if (item.type === 'verse') {
+                const txt = (item.content || []).map(c => typeof c === 'string' ? c : (c.text || '')).join(' ');
+                parsed.push({ verse: item.number, text: cleanVerseHtml(txt) });
+              }
+            });
+            if (parsed.length) verses = parsed;
+          }
+        } catch (_) {}
+      }
+
+      if (!verses) {
+        try {
+          const res3 = await fetch(`https://bible-api.com/${encodeURIComponent(book.api + ' ' + ch)}?translation=almeida`);
+          if (res3.ok) {
+            const data3 = await res3.json();
+            if (data3.verses && data3.verses.length) {
+              verses = data3.verses.map(v => ({ verse: v.verse, text: cleanVerseHtml(v.text) }));
+            }
+          }
+        } catch (_) {}
+      }
+
+      if (verses && verses.length) {
+        try { localStorage.setItem(cacheKey, JSON.stringify(verses)); } catch (_) {}
+        badge.textContent = '• Salvo offline';
+        renderBibleVerses(verses, book.name, ch, vStart, vEnd);
+      } else {
+        badge.textContent = '';
+        container.innerHTML = `<p style="font-family:sans-serif;font-size:14px;color:var(--timer-red);">Não foi possível carregar ${book.name} ${ch} agora. Verifique a internet ou use o link <strong>Bible.com ↗</strong> acima.</p>`;
+      }
+    }
+
+    function renderBibleVerses(verses, bookName, ch, vStart, vEnd) {
+      const container = document.getElementById('bibleContent');
+      let htmlOut = `<h3 style="font-family:sans-serif;margin-bottom:14px;color:var(--accent);">${escapeHtml(bookName)} ${ch}</h3>`;
+      verses.forEach(v => {
+        const isHi = vStart && v.verse >= vStart && v.verse <= (vEnd || vStart);
+        htmlOut += `<div class="bible-verse ${isHi ? 'highlight' : ''}" id="bv-${v.verse}"><span class="bible-vnum">${v.verse}</span>${escapeHtml(v.text.trim())}</div>`;
+      });
+      container.innerHTML = htmlOut;
+      if (vStart) {
+        const el = document.getElementById('bv-' + vStart);
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else {
+        container.scrollTop = 0;
+      }
+    }
+
+
+    // ====== FORMATAÇÃO ORIGINAL vs PADRÃO + IMAGENS POR BLOCO + JANELA TV ======
+    let formatMode = localStorage.getItem('expositio_fmt_mode') || 'standard'; // 'standard' | 'original'
+    let activeBlockForImage = null;
+    const tvChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('expositio_tv_channel') : null;
+
+    function toggleFormatMode() {
+      formatMode = (formatMode === 'standard') ? 'original' : 'standard';
+      localStorage.setItem('expositio_fmt_mode', formatMode);
+      const btn = document.getElementById('btnFmtMode');
+      if (btn) {
+        btn.textContent = formatMode === 'original' ? '📄 Original' : '📄 Padrão';
+        btn.classList.toggle('btn-active', formatMode === 'standard');
+      }
+      loadSermon(currentSermonId);
+    }
+
+    function toggleFocusMode() {
+      document.body.classList.toggle('focus-mode');
+      if (viewMode === 'paged') setTimeout(() => recalcPages(true), 80);
+    }
+
+    function openTvProjectionWindow() {
+      const tvUrl = window.location.origin + window.location.pathname + '?tv=1';
+      window.open(tvUrl, 'ExpositioTV', 'noopener,noreferrer');
+    }
+
+    function broadcastImageToTv(dataUrl) {
+      try { localStorage.setItem('expositio_tv_current_img', dataUrl || ''); } catch (_) {}
+      if (tvChannel) tvChannel.postMessage({ type: 'TV_IMAGE', src: dataUrl || '' });
+      const tvImg = document.getElementById('tvStageImg');
+      const tvHint = document.getElementById('tvIdleHint');
+      if (tvImg && tvHint) {
+        if (dataUrl) {
+          tvImg.src = dataUrl;
+          tvImg.style.display = 'block';
+          tvHint.style.display = 'none';
+        } else {
+          tvImg.style.display = 'none';
+          tvHint.style.display = 'block';
+        }
+      }
+    }
+
+    function triggerBlockImagePicker(blockKey) {
+      activeBlockForImage = blockKey;
+      document.getElementById('blockImageInput').click();
+    }
+
+    function handleBlockImageUpload(event) {
+      const file = event.target.files && event.target.files[0];
+      event.target.value = '';
+      if (!file || !activeBlockForImage) return;
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        const s = sermons.find(x => x.id === currentSermonId);
+        if (!s) return;
+        if (!s.blockImages) s.blockImages = {};
+        if (!Array.isArray(s.blockImages[activeBlockForImage])) s.blockImages[activeBlockForImage] = [];
+        s.blockImages[activeBlockForImage].push(reader.result);
+        saveSermonsStorage();
+        broadcastImageToTv(reader.result);
+        loadSermon(s.id);
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function deleteBlockImage(blockKey, imgIdx) {
+      const s = sermons.find(x => x.id === currentSermonId);
+      if (!s || !s.blockImages || !Array.isArray(s.blockImages[blockKey])) return;
+      s.blockImages[blockKey].splice(imgIdx, 1);
+      saveSermonsStorage();
+      loadSermon(s.id);
+    }
+
+    function renderBlockMediaHtml(s, blockKey) {
+      const imgs = (s.blockImages && Array.isArray(s.blockImages[blockKey])) ? s.blockImages[blockKey] : [];
+      const thumbs = imgs.map((src, idx) => `
+        <span class="block-thumb-wrap" onclick="event.stopPropagation(); broadcastImageToTv('${src}')" title="Projetar esta imagem na TV">
+          <img src="${src}" alt="Arte" />
+          <button class="block-thumb-del" onclick="event.stopPropagation(); deleteBlockImage('${blockKey}', ${idx})" title="Remover">✕</button>
+        </span>
+      `).join('');
+      return `
+        <div class="block-media-bar">
+          <button type="button" class="btn" style="padding:3px 7px;font-size:11px;" onclick="event.stopPropagation(); triggerBlockImagePicker('${blockKey}')">🖼️ + Imagem</button>
+          <div class="block-media-thumbs">${thumbs}</div>
+        </div>
+      `;
+    }
+
+    function exportSermonImages() {
+      const s = sermons.find(x => x.id === currentSermonId);
+      if (!s || !s.blockImages) { alert('Nenhuma imagem anexada neste sermão.'); return; }
+      let count = 0;
+      Object.entries(s.blockImages).forEach(([key, arr]) => {
+        (arr || []).forEach((src, i) => {
+          const a = document.createElement('a');
+          a.href = src;
+          a.download = `${(s.title || 'sermao').replace(/[^a-z0-9]/gi, '_')}-${key}-${i + 1}.png`;
+          a.click();
+          count++;
+        });
+      });
+      if (!count) alert('Nenhuma imagem anexada neste sermão.');
+    }
+
+    async function renderOriginalPdfCanvases(base64Str, targetEl) {
+      if (!window.pdfjsLib || !base64Str) return;
+      const bytes = base64ToUint8Array(base64Str);
+      const pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i);
+        const vp = page.getViewport({ scale: 1.4 });
+        const canvas = document.createElement('canvas');
+        canvas.className = 'orig-pdf-canvas';
+        canvas.width = vp.width;
+        canvas.height = vp.height;
+        await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+        targetEl.appendChild(canvas);
+      }
+    }
+
+    // Inicializa modo TV se aberto com ?tv=1
+    (function initTvModeIfNeeded() {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('tv') === '1') {
+        document.body.classList.add('tv-only-mode');
+        const savedImg = localStorage.getItem('expositio_tv_current_img') || '';
+        broadcastImageToTv(savedImg);
+        if (tvChannel) {
+          tvChannel.onmessage = (ev) => {
+            if (ev.data && ev.data.type === 'TV_IMAGE') broadcastImageToTv(ev.data.src);
+          };
+        }
+        window.addEventListener('storage', (ev) => {
+          if (ev.key === 'expositio_tv_current_img') broadcastImageToTv(ev.newValue || '');
+        });
+      }
+    })();
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
+    init();
+  </script>
+</body>
+</html>
