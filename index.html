@@ -896,6 +896,33 @@
       letter-spacing: 0.5px;
     }
 
+  
+    .tv-link-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-family: monospace;
+      font-size: 12px;
+      word-break: break-all;
+      margin: 8px 0;
+    }
+    .tv-preview-box {
+      background: #000;
+      border-radius: 10px;
+      min-height: 150px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      margin: 8px 0 12px;
+    }
+    .tv-preview-box img {
+      max-height: 220px;
+      max-width: 100%;
+      object-fit: contain;
+    }
+
   </style>
 </head>
 <body>
@@ -930,7 +957,7 @@
       <button class="btn" onclick="openBibleDrawer()" title="Abrir Bíblia Interativa">✝ Bíblia</button>
       <button class="btn" onclick="openEditorForCurrent()" title="Editar este sermão">✏️ Editar</button>
       <button class="btn btn-active" id="btnFmtMode" onclick="toggleFormatMode()" title="Alternar entre Formatação Padrão e Original (DOCX/PDF)">📄 Padrão</button>
-      <button class="btn" onclick="openTvProjectionWindow()" title="Abrir janela/tela limpa só de imagens para a TV">📺 TV</button>
+      <button class="btn" onclick="openTvModal()" title="Configurar projeção limpa para TV">📺 TV</button>
       <button class="btn" onclick="toggleFocusMode()" title="Modo Foco (oculta barras)">🎯 Foco</button>
       <button class="btn btn-active" id="btnViewMode" onclick="toggleViewMode()" title="Alternar entre Páginas Horizontais e Rolagem">📖 Páginas</button>
       <button class="btn" onclick="adjustFont(-2)" title="Diminuir fonte">A-</button>
@@ -995,11 +1022,19 @@
           </div>
           <div class="form-row">
             <input type="text" id="searchCatalog" placeholder="Buscar por título, série ou referência..." oninput="renderCatalog()" />
-            <select id="filterTestament" onchange="renderCatalog()">
-              <option value="ALL">Todos os Livros (Gênesis → Apocalipse)</option>
-              <option value="AT">Antigo Testamento (01–39)</option>
-              <option value="NT">Novo Testamento (40–66)</option>
-            </select>
+            <div style="display:flex;gap:8px;">
+              <select id="filterTestament" onchange="renderCatalog()">
+                <option value="ALL">Todos os Livros (Gênesis → Apocalipse)</option>
+                <option value="AT">Antigo Testamento (01–39)</option>
+                <option value="NT">Novo Testamento (40–66)</option>
+              </select>
+              <select id="sortCatalog" onchange="onSortCatalogChange()" style="max-width:230px;" title="Ordenar sermões">
+                <option value="USER_SMART">Título: Nº decrescente / Letras A→Z</option>
+                <option value="NUM_DESC">Número inicial (decrescente: 9→0)</option>
+                <option value="ALPHA_ASC">Ordem alfabética (A→Z)</option>
+                <option value="CANON">Ordem Canônica (01–66)</option>
+              </select>
+            </div>
           </div>
           <div id="catalogList"></div>
         </div>
@@ -1210,6 +1245,34 @@
   </div>
 
   <input type="file" id="blockImageInput" accept="image/*" style="display:none;" onchange="handleBlockImageUpload(event)" />
+
+  <!-- MODAL PROJEÇÃO TV (SEM ESCONDER O PÚLPITO) -->
+  <div class="modal-backdrop" id="tvModalBackdrop" onclick="if(event.target===this) closeTvModal()">
+    <div class="modal" style="max-width:560px;">
+      <div class="modal-header">
+        <strong>📺 Projeção Limpa para TV</strong>
+        <button class="btn" onclick="closeTvModal()">✕ Fechar</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:13px;color:var(--text-muted);margin-bottom:8px;">
+          Seu esboço no tablet continua visível. Abra o link abaixo no navegador da TV/receptor (ou em outra janela) para exibir <strong>apenas a imagem</strong> do bloco ativo.
+        </p>
+        <div class="tv-link-box" id="tvProjectionUrl"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+          <button class="btn btn-primary" onclick="openTvProjectionWindow()">↗ Abrir Tela TV</button>
+          <button class="btn" onclick="copyTvProjectionUrl()">📋 Copiar Link</button>
+          <button class="btn" onclick="broadcastImageToTv(''); updateTvModalPreview();">🧹 Limpar TV</button>
+        </div>
+        <div class="tv-preview-box" id="tvModalPreview">
+          <span style="color:rgba(255,255,255,0.45);font-size:12px;">Nenhuma imagem enviada para a TV</span>
+        </div>
+        <p style="font-size:11.5px;color:var(--text-muted);">
+          Dica: toque em qualquer miniatura <strong>🖼️</strong> nos blocos do sermão para trocar a imagem na TV na hora. Para espelhamento Wi-Fi do tablet inteiro, use o menu nativo do aparelho.
+        </p>
+      </div>
+    </div>
+  </div>
+
   <script>
     // ====== 66 LIVROS DA BÍBLIA EM ORDEM CANÔNICA ======
     const BIBLE_BOOKS = [
@@ -1380,6 +1443,9 @@ Confie no Deus que cumpre suas promessas. Olhe para Cristo, o Salvador prometido
         if (viewMode === 'paged') recalcPages(true);
       });
 
+      const savedSort = localStorage.getItem('expositio_sort_mode') || 'USER_SMART';
+      const sortEl = document.getElementById('sortCatalog');
+      if (sortEl) sortEl.value = savedSort;
       loadSermon(currentSermonId);
       renderCatalog();
     }
@@ -1790,12 +1856,53 @@ Confie no Deus que cumpre suas promessas. Olhe para Cristo, o Salvador prometido
       if (tab === 'catalog') renderCatalog();
     }
 
+    function parseLeadingNumber(title) {
+      const m = String(title || '').trim().match(/^(\d+(?:[.,]\d+)?)/);
+      return m ? parseFloat(m[1].replace(',', '.')) : null;
+    }
+
+    function onSortCatalogChange() {
+      const sortEl = document.getElementById('sortCatalog');
+      if (sortEl) localStorage.setItem('expositio_sort_mode', sortEl.value);
+      renderCatalog();
+    }
+
     function renderCatalog() {
       const q = (document.getElementById('searchCatalog').value || '').toLowerCase();
       const test = document.getElementById('filterTestament').value;
+      const sortMode = (document.getElementById('sortCatalog')?.value) || localStorage.getItem('expositio_sort_mode') || 'USER_SMART';
       const list = document.getElementById('catalogList');
 
       const sorted = [...sermons].sort((a, b) => {
+        const titleA = String(a.title || '').trim();
+        const titleB = String(b.title || '').trim();
+        const numA = parseLeadingNumber(titleA);
+        const numB = parseLeadingNumber(titleB);
+
+        if (sortMode === 'USER_SMART') {
+          if (numA !== null && numB !== null) {
+            if (numA !== numB) return numB - numA; // decrescente
+            return titleA.localeCompare(titleB, 'pt-BR', { sensitivity: 'base', numeric: true });
+          }
+          if (numA !== null && numB === null) return -1;
+          if (numA === null && numB !== null) return 1;
+          return titleA.localeCompare(titleB, 'pt-BR', { sensitivity: 'base', numeric: true }); // crescente A->Z
+        }
+
+        if (sortMode === 'NUM_DESC') {
+          if (numA !== null && numB !== null) {
+            if (numA !== numB) return numB - numA;
+            return titleA.localeCompare(titleB, 'pt-BR', { sensitivity: 'base', numeric: true });
+          }
+          if (numA !== null && numB === null) return -1;
+          if (numA === null && numB !== null) return 1;
+          return titleA.localeCompare(titleB, 'pt-BR', { sensitivity: 'base', numeric: true });
+        }
+
+        if (sortMode === 'ALPHA_ASC') {
+          return titleA.localeCompare(titleB, 'pt-BR', { sensitivity: 'base', numeric: true });
+        }
+
         if (Number(a.bookId) !== Number(b.bookId)) return Number(a.bookId) - Number(b.bookId);
         return (a.ref || '').localeCompare(b.ref || '', undefined, { numeric: true });
       }).filter(s => {
@@ -2583,10 +2690,97 @@ Confie no Deus que cumpre suas promessas. Olhe para Cristo, o Salvador prometido
     }
 
 
-    // ====== FORMATAÇÃO ORIGINAL vs PADRÃO + IMAGENS POR BLOCO + JANELA TV ======
-    let formatMode = localStorage.getItem('expositio_fmt_mode') || 'standard'; // 'standard' | 'original'
+    // ====== FORMATAÇÃO ORIGINAL vs PADRÃO + INDEXEDDB IMAGENS + MODAL TV ======
+    let formatMode = localStorage.getItem('expositio_fmt_mode') || 'standard';
     let activeBlockForImage = null;
     const tvChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('expositio_tv_channel') : null;
+    const mediaBlobUrlCache = new Map();
+    let idbPromise = null;
+
+    function openMediaDb() {
+      if (idbPromise) return idbPromise;
+      idbPromise = new Promise((resolve, reject) => {
+        if (!('indexedDB' in window)) { resolve(null); return; }
+        const req = indexedDB.open('ExpositioMediaDB', 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains('images')) {
+            db.createObjectStore('images', { keyPath: 'id' });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      return idbPromise;
+    }
+
+    async function saveImageToIdb(blobOrDataUrl) {
+      let blob = blobOrDataUrl;
+      if (typeof blobOrDataUrl === 'string') {
+        const res = await fetch(blobOrDataUrl);
+        blob = await res.blob();
+      }
+      const id = 'img-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+      const db = await openMediaDb();
+      if (db) {
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction('images', 'readwrite');
+          tx.objectStore('images').put({ id, blob });
+          tx.oncomplete = resolve;
+          tx.onerror = () => reject(tx.error);
+        });
+      }
+      return id;
+    }
+
+    async function getImageBlobFromIdb(id) {
+      if (!id) return null;
+      if (String(id).startsWith('data:') || String(id).startsWith('http')) return id;
+      const db = await openMediaDb();
+      if (!db) return null;
+      return new Promise((resolve) => {
+        const tx = db.transaction('images', 'readonly');
+        const req = tx.objectStore('images').get(id);
+        req.onsuccess = () => resolve(req.result ? req.result.blob : null);
+        req.onerror = () => resolve(null);
+      });
+    }
+
+    async function deleteImageFromIdb(id) {
+      mediaBlobUrlCache.delete(id);
+      const db = await openMediaDb();
+      if (!db) return;
+      const tx = db.transaction('images', 'readwrite');
+      tx.objectStore('images').delete(id);
+    }
+
+    async function compressImageFile(file, maxDim = 1280, quality = 0.82) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            if (width >= height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+          canvas.toBlob((blob) => resolve(blob || file), 'image/jpeg', quality);
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+        img.src = url;
+      });
+    }
 
     function toggleFormatMode() {
       formatMode = (formatMode === 'standard') ? 'original' : 'standard';
@@ -2604,25 +2798,60 @@ Confie no Deus que cumpre suas promessas. Olhe para Cristo, o Salvador prometido
       if (viewMode === 'paged') setTimeout(() => recalcPages(true), 80);
     }
 
-    function openTvProjectionWindow() {
-      const tvUrl = window.location.origin + window.location.pathname + '?tv=1';
-      window.open(tvUrl, 'ExpositioTV', 'noopener,noreferrer');
+    function getTvProjectionUrl() {
+      return window.location.origin + window.location.pathname + '?tv=1';
     }
 
-    function broadcastImageToTv(dataUrl) {
-      try { localStorage.setItem('expositio_tv_current_img', dataUrl || ''); } catch (_) {}
-      if (tvChannel) tvChannel.postMessage({ type: 'TV_IMAGE', src: dataUrl || '' });
+    function openTvModal() {
+      document.getElementById('tvProjectionUrl').textContent = getTvProjectionUrl();
+      updateTvModalPreview();
+      document.getElementById('tvModalBackdrop').classList.add('open');
+    }
+
+    function closeTvModal() {
+      document.getElementById('tvModalBackdrop').classList.remove('open');
+    }
+
+    async function copyTvProjectionUrl() {
+      const url = getTvProjectionUrl();
+      try { await navigator.clipboard.writeText(url); alert('Link da TV copiado!'); }
+      catch (_) { prompt('Copie o link da TV:', url); }
+    }
+
+    async function updateTvModalPreview() {
+      const box = document.getElementById('tvModalPreview');
+      const ref = localStorage.getItem('expositio_tv_current_img') || '';
+      if (!ref) {
+        box.innerHTML = '<span style="color:rgba(255,255,255,0.45);font-size:12px;">Nenhuma imagem enviada para a TV</span>';
+        return;
+      }
+      const data = await getImageBlobFromIdb(ref);
+      const src = (data instanceof Blob) ? URL.createObjectURL(data) : data;
+      box.innerHTML = src ? `<img src="${src}" alt="Prévia TV" />` : '<span style="color:rgba(255,255,255,0.45);font-size:12px;">Imagem indisponível</span>';
+    }
+
+    function openTvProjectionWindow() {
+      window.open(getTvProjectionUrl(), 'ExpositioTV', 'noopener,noreferrer');
+    }
+
+    async function broadcastImageToTv(imageRef) {
+      try { localStorage.setItem('expositio_tv_current_img', imageRef || ''); } catch (_) {}
+      if (tvChannel) tvChannel.postMessage({ type: 'TV_IMAGE', ref: imageRef || '' });
+
       const tvImg = document.getElementById('tvStageImg');
       const tvHint = document.getElementById('tvIdleHint');
-      if (tvImg && tvHint) {
-        if (dataUrl) {
-          tvImg.src = dataUrl;
-          tvImg.style.display = 'block';
-          tvHint.style.display = 'none';
-        } else {
-          tvImg.style.display = 'none';
-          tvHint.style.display = 'block';
-        }
+      if (!tvImg || !tvHint) return;
+      if (!imageRef) {
+        tvImg.style.display = 'none';
+        tvHint.style.display = 'block';
+        return;
+      }
+      const data = await getImageBlobFromIdb(imageRef);
+      const src = (data instanceof Blob) ? URL.createObjectURL(data) : data;
+      if (src) {
+        tvImg.src = src;
+        tvImg.style.display = 'block';
+        tvHint.style.display = 'none';
       }
     }
 
@@ -2631,41 +2860,62 @@ Confie no Deus que cumpre suas promessas. Olhe para Cristo, o Salvador prometido
       document.getElementById('blockImageInput').click();
     }
 
-    function handleBlockImageUpload(event) {
+    async function handleBlockImageUpload(event) {
       const file = event.target.files && event.target.files[0];
       event.target.value = '';
       if (!file || !activeBlockForImage) return;
 
-      const reader = new FileReader();
-      reader.onload = () => {
-        const s = sermons.find(x => x.id === currentSermonId);
-        if (!s) return;
-        if (!s.blockImages) s.blockImages = {};
-        if (!Array.isArray(s.blockImages[activeBlockForImage])) s.blockImages[activeBlockForImage] = [];
-        s.blockImages[activeBlockForImage].push(reader.result);
-        saveSermonsStorage();
-        broadcastImageToTv(reader.result);
-        loadSermon(s.id);
-      };
-      reader.readAsDataURL(file);
+      const compressed = await compressImageFile(file);
+      const imgId = await saveImageToIdb(compressed);
+      const s = sermons.find(x => x.id === currentSermonId);
+      if (!s) return;
+      if (!s.blockImages) s.blockImages = {};
+      if (!Array.isArray(s.blockImages[activeBlockForImage])) s.blockImages[activeBlockForImage] = [];
+      s.blockImages[activeBlockForImage].push(imgId);
+      saveSermonsStorage();
+      await broadcastImageToTv(imgId);
+      loadSermon(s.id);
     }
 
-    function deleteBlockImage(blockKey, imgIdx) {
+    async function deleteBlockImage(blockKey, imgIdx) {
       const s = sermons.find(x => x.id === currentSermonId);
       if (!s || !s.blockImages || !Array.isArray(s.blockImages[blockKey])) return;
-      s.blockImages[blockKey].splice(imgIdx, 1);
+      const [removed] = s.blockImages[blockKey].splice(imgIdx, 1);
+      if (removed) await deleteImageFromIdb(removed);
       saveSermonsStorage();
       loadSermon(s.id);
     }
 
+    function hydrateBlockThumbnails() {
+      const els = document.querySelectorAll('img[data-img-ref]');
+      els.forEach(async (imgEl) => {
+        const ref = imgEl.getAttribute('data-img-ref');
+        if (!ref) return;
+        if (mediaBlobUrlCache.has(ref)) {
+          imgEl.src = mediaBlobUrlCache.get(ref);
+          return;
+        }
+        const data = await getImageBlobFromIdb(ref);
+        if (data instanceof Blob) {
+          const u = URL.createObjectURL(data);
+          mediaBlobUrlCache.set(ref, u);
+          imgEl.src = u;
+        } else if (typeof data === 'string') {
+          imgEl.src = data;
+        }
+      });
+    }
+
     function renderBlockMediaHtml(s, blockKey) {
       const imgs = (s.blockImages && Array.isArray(s.blockImages[blockKey])) ? s.blockImages[blockKey] : [];
-      const thumbs = imgs.map((src, idx) => `
-        <span class="block-thumb-wrap" onclick="event.stopPropagation(); broadcastImageToTv('${src}')" title="Projetar esta imagem na TV">
-          <img src="${src}" alt="Arte" />
+      const activeRef = localStorage.getItem('expositio_tv_current_img') || '';
+      const thumbs = imgs.map((ref, idx) => `
+        <span class="block-thumb-wrap ${activeRef === ref ? 'active-tv' : ''}" onclick="event.stopPropagation(); broadcastImageToTv('${ref}').then(() => loadSermon('${s.id}'));" title="Enviar esta imagem para a TV">
+          <img data-img-ref="${escapeHtml(ref)}" src="" alt="Arte" />
           <button class="block-thumb-del" onclick="event.stopPropagation(); deleteBlockImage('${blockKey}', ${idx})" title="Remover">✕</button>
         </span>
       `).join('');
+      setTimeout(hydrateBlockThumbnails, 20);
       return `
         <div class="block-media-bar">
           <button type="button" class="btn" style="padding:3px 7px;font-size:11px;" onclick="event.stopPropagation(); triggerBlockImagePicker('${blockKey}')">🖼️ + Imagem</button>
@@ -2674,19 +2924,23 @@ Confie no Deus que cumpre suas promessas. Olhe para Cristo, o Salvador prometido
       `;
     }
 
-    function exportSermonImages() {
+    async function exportSermonImages() {
       const s = sermons.find(x => x.id === currentSermonId);
       if (!s || !s.blockImages) { alert('Nenhuma imagem anexada neste sermão.'); return; }
       let count = 0;
-      Object.entries(s.blockImages).forEach(([key, arr]) => {
-        (arr || []).forEach((src, i) => {
+      for (const [key, arr] of Object.entries(s.blockImages)) {
+        for (let i = 0; i < (arr || []).length; i++) {
+          const ref = arr[i];
+          const data = await getImageBlobFromIdb(ref);
+          const href = (data instanceof Blob) ? URL.createObjectURL(data) : data;
+          if (!href) continue;
           const a = document.createElement('a');
-          a.href = src;
-          a.download = `${(s.title || 'sermao').replace(/[^a-z0-9]/gi, '_')}-${key}-${i + 1}.png`;
+          a.href = href;
+          a.download = `${(s.title || 'sermao').replace(/[^a-z0-9]/gi, '_')}-${key}-${i + 1}.jpg`;
           a.click();
           count++;
-        });
-      });
+        }
+      }
       if (!count) alert('Nenhuma imagem anexada neste sermão.');
     }
 
@@ -2696,7 +2950,7 @@ Confie no Deus que cumpre suas promessas. Olhe para Cristo, o Salvador prometido
       const pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
       for (let i = 1; i <= pdf.numPages; i++) {
         const page = await pdf.getPage(i);
-        const vp = page.getViewport({ scale: 1.4 });
+        const vp = page.getViewport({ scale: 1.25 });
         const canvas = document.createElement('canvas');
         canvas.className = 'orig-pdf-canvas';
         canvas.width = vp.width;
@@ -2706,16 +2960,15 @@ Confie no Deus que cumpre suas promessas. Olhe para Cristo, o Salvador prometido
       }
     }
 
-    // Inicializa modo TV se aberto com ?tv=1
     (function initTvModeIfNeeded() {
       const params = new URLSearchParams(window.location.search);
       if (params.get('tv') === '1') {
         document.body.classList.add('tv-only-mode');
-        const savedImg = localStorage.getItem('expositio_tv_current_img') || '';
-        broadcastImageToTv(savedImg);
+        const savedRef = localStorage.getItem('expositio_tv_current_img') || '';
+        broadcastImageToTv(savedRef);
         if (tvChannel) {
           tvChannel.onmessage = (ev) => {
-            if (ev.data && ev.data.type === 'TV_IMAGE') broadcastImageToTv(ev.data.src);
+            if (ev.data && ev.data.type === 'TV_IMAGE') broadcastImageToTv(ev.data.ref || '');
           };
         }
         window.addEventListener('storage', (ev) => {
